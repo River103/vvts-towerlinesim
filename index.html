@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VVTS TowerLineSim — Mô phỏng Thực hành KSKL Tân Sơn Nhất (SGN)</title>
-  <link rel="stylesheet" href="css/styles.css?v=37" />
+  <link rel="stylesheet" href="css/styles.css?v=38" />
   <!-- Local Three.js WebGL Engine + Bloom Post-Processing (0ms offline load!) -->
   <script defer src="vendor/three/three.min.js"></script>
   <script defer src="vendor/three/CopyShader.js"></script>
@@ -25,7 +25,7 @@
   <script defer src="js/aircraftLiveries.js?v=54"></script>
   <script defer src="js/aircraftBuilder.js?v=53"></script>
   <script defer src="js/renderer-3d.js?v=58"></script>
-  <script defer src="js/sim-engine.js?v=61"></script>
+  <script defer src="js/sim-engine.js?v=62"></script>
 </head>
 <body>
   <div id="app-shell">
@@ -315,7 +315,22 @@
             <button class="mini-btn" data-tod="night">Đêm</button>
             <button class="mini-btn active" id="btn-3d-cab" title="Bật/tắt khung kính buồng đài TWR">Khung kính</button>
             <button class="mini-btn active" id="btn-3d-hq" title="Chuyển chất lượng cao (Bloom+Shadow) / Nhẹ (cho máy yếu)">HD</button>
+            <button id="btn-hide-3d-bar" type="button" class="pg-toggle-btn" title="Ẩn thanh điều khiển 3D" aria-label="Ẩn thanh điều khiển 3D">
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-5.94"/>
+                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19"/>
+                <line x1="1" y1="1" x2="23" y2="23"/>
+              </svg>
+              <span>Ẩn</span>
+            </button>
           </div>
+          <button id="btn-show-3d-bar" type="button" class="hidden" title="Hiện lại thanh điều khiển 3D" aria-label="Hiện lại thanh điều khiển 3D">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+            <span>Hiện điều khiển 3D</span>
+          </button>
 
           <div id="wake-banner"></div>
           <div id="hs-tooltip" class="hidden"></div>

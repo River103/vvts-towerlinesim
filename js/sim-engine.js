@@ -2164,6 +2164,19 @@ window.VVTS = window.VVTS || {};
     try {
       if (localStorage.getItem('vvts_hide_phrase_guide') === '1') setPhraseGuideHidden(true);
     } catch (_) {}
+
+    // Show / Hide 3D Tower Control Bar (#tower3d-overlay, persisted in localStorage)
+    const btnHide3dBar = document.getElementById('btn-hide-3d-bar');
+    const btnShow3dBar = document.getElementById('btn-show-3d-bar');
+    const set3dBarHidden = (hidden) => {
+      try { localStorage.setItem('vvts_hide_3d_overlay', hidden ? '1' : '0'); } catch (_) {}
+      const ov3 = document.getElementById('tower3d-overlay');
+      const is3d = viewMode === '3d';
+      if (ov3) ov3.classList.toggle('hidden', !is3d || !!hidden);
+      if (btnShow3dBar) btnShow3dBar.classList.toggle('hidden', !is3d || !hidden);
+    };
+    if (btnHide3dBar) btnHide3dBar.addEventListener('click', () => set3dBarHidden(true));
+    if (btnShow3dBar) btnShow3dBar.addEventListener('click', () => set3dBarHidden(false));
   }
 
   function switchView(mode) {
@@ -2171,10 +2184,14 @@ window.VVTS = window.VVTS || {};
     const svg = document.getElementById('radar-svg');
     const c3d = document.getElementById('tower3d-canvas');
     const ov3 = document.getElementById('tower3d-overlay');
+    const btnShow3dBar = document.getElementById('btn-show-3d-bar');
     const is3d = viewMode === '3d';
+    let hide3dBar = false;
+    try { hide3dBar = localStorage.getItem('vvts_hide_3d_overlay') === '1'; } catch (_) {}
     svg.classList.toggle('hidden', is3d);
     c3d.classList.toggle('hidden', !is3d);
-    ov3.classList.toggle('hidden', !is3d);
+    ov3.classList.toggle('hidden', !is3d || hide3dBar);
+    if (btnShow3dBar) btnShow3dBar.classList.toggle('hidden', !is3d || !hide3dBar);
     svg.style.width = '';
     svg.style.left = '';
     c3d.style.width = '';
