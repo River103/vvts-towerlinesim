@@ -608,7 +608,9 @@ window.VVTS = window.VVTS || {};
       if (f.id === excludeId) return false;
       if (f.state === 'AIRBORNE' || f.state === 'GOAROUND' || f.state === 'APPROACH') return false;
       const onRwy = Math.abs(f.y - rwy.y) < 20 && f.x >= rwy.xStart - 10 && f.x <= rwy.xEnd + 10;
-      if (!onRwy) return false;
+      const committedDepRwy = (rwyId === '07R/25L') && (f.state === 'LINEUP' || f.state === 'TAKEOFF' || f.state === 'CROSSING');
+      const committedArrRwy = (rwyId === '07L/25R') && (f.state === 'LANDING_ROLL');
+      if (!onRwy && !committedDepRwy && !committedArrRwy) return false;
       if (crossingX !== null) {
         // Allow crossing BEHIND a departing aircraft that has already passed the crossing point safely
         if (f.state === 'TAKEOFF') {
@@ -1248,8 +1250,9 @@ window.VVTS = window.VVTS || {};
     }
     else if (f.state === 'HOLD_RWY') {
       const anyCrossWaiting = flights.some(o => o.state === 'HOLD_CROSS');
-      const rwyBusy = isRunwayOccupied('07R/25L');
-      if (!rwyBusy && !anyCrossWaiting) {
+      const anyDepActive = flights.some(o => o.id !== f.id && (o.state === 'LINEUP' || o.state === 'TAKEOFF' || o.state === 'CROSSING'));
+      const rwyBusy = isRunwayOccupied('07R/25L', f.id);
+      if (!rwyBusy && !anyCrossWaiting && !anyDepActive) {
         const wt = wakeTimers[f.rwy];
         const wakeOk = !(wt && wt.secLeft > 0 && wt.wtc === 'H' && f.wtc === 'M');
         if (wakeOk) acted = executeCommand({ type: 'TAKEOFF', flightId: f.id }, true);
