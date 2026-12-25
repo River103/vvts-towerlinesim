@@ -22,6 +22,8 @@ window.VVTS = window.VVTS || {};
   let weatherCond = 'clear'; // 'clear' | 'partly' | 'cloudy' | 'rain' | 'storm'
   let rainPoints = null;
   let cabVisible = true;
+  let cabGroup = null;
+  let isTopdown = false;
   let highQuality = true;
   let followSelected = false;
   let inspectMode = false;
@@ -480,6 +482,7 @@ window.VVTS = window.VVTS || {};
     buildTerminalsAndProps();
     buildCitySkyline();
     buildRunwayAndTaxiwayLights();
+    buildTowerCab3D();
 
     // Input events
     bindControls();
@@ -1558,13 +1561,256 @@ window.VVTS = window.VVTS || {};
     applyTimeOfDay(tod);
     applyWeatherVisuals();
   }
+  function createSmrMonitorTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 160;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#06111c'; ctx.fillRect(0, 0, 256, 160);
+    ctx.strokeStyle = '#0f344d'; ctx.lineWidth = 1;
+    for (let y = 24; y < 160; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke(); }
+    for (let x = 32; x < 256; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 160); ctx.stroke(); }
+    // Runways
+    ctx.fillStyle = '#1e293b'; ctx.fillRect(24, 54, 198, 9); ctx.fillRect(14, 78, 224, 10);
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(26, 98); ctx.lineTo(234, 98); ctx.stroke();
+    // Apron & blips
+    ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 1.2;
+    ctx.strokeRect(48, 106, 86, 30); ctx.strokeRect(148, 106, 62, 30);
+    [[82, 58, '#38bdf8'], [146, 82, '#fbbf24'], [188, 98, '#fbbf24'], [92, 118, '#2dd4bf']].forEach(([bx, by, col]) => {
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(bx, by, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(bx + 5, by - 2, 18, 2.5);
+    });
+    ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 11px monospace'; ctx.fillText('A-SMGCS / VVTS SMR', 10, 16);
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function createMetMonitorTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 160;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#09131d'; ctx.fillRect(0, 0, 256, 160);
+    ctx.fillStyle = '#0ea5e9'; ctx.font = 'bold 11px monospace'; ctx.fillText('ATIS / MET VVTS', 12, 20);
+    ctx.strokeStyle = '#1e3a5f'; ctx.strokeRect(10, 30, 106, 90);
+    ctx.beginPath(); ctx.arc(63, 75, 32, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(63, 75); ctx.lineTo(84, 58); ctx.stroke();
+    ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 20px monospace'; ctx.fillText('250/08', 130, 56);
+    ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 18px monospace'; ctx.fillText('Q1010', 130, 86);
+    ctx.fillStyle = '#94a3b8'; ctx.font = '12px monospace'; ctx.fillText('VIS 10KM  FEW020', 128, 114);
+    ctx.fillStyle = '#22c55e'; ctx.font = 'bold 12px monospace'; ctx.fillText('TWR 118.7  GND 121.9', 14, 144);
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function createTouchPanelTexture() {
+    const c = document.createElement('canvas');
+    c.width = 192; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#080e18'; ctx.fillRect(0, 0, 192, 128);
+    const colors = ['#22c55e', '#22c55e', '#38bdf8', '#f59e0b', '#334155', '#ef4444'];
+    for (let r = 0; r < 3; r++) {
+      for (let col = 0; col < 5; col++) {
+        ctx.fillStyle = colors[(r * 2 + col) % colors.length];
+        ctx.globalAlpha = 0.78;
+        ctx.fillRect(14 + col * 34, 16 + r * 34, 26, 22);
+      }
+    }
+    ctx.globalAlpha = 1.0;
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function buildTowerCab3D() {
+    // True 3D stationary TWR cab centered at TOWER_POS so you freely turn your head inside!
+    cabGroup = new THREE.Group();
+    cabGroup.position.set(TOWER_POS.x, TOWER_POS.y, TOWER_POS.z);
+
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.65 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.52, metalness: 0.48 });
+    const deskMat = new THREE.MeshStandardMaterial({ color: 0x141b26, roughness: 0.68, metalness: 0.25 });
+    const lipMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.5 });
+    const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x121822, roughness: 0.85, metalness: 0.15, side: THREE.DoubleSide });
+    const shadeMat = new THREE.MeshBasicMaterial({ color: 0x0b101b, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
+    const glassMat = new THREE.MeshBasicMaterial({ color: 0xcbeafe, transparent: true, opacity: 0.025, side: THREE.DoubleSide, depthWrite: false });
+
+    const botR = 10.6;
+    const topR = 12.6;
+    const botY = -2.9;
+    const topY = 4.35;
+
+    // 1. Outward-tilted panoramic steel mullions (wide 54° center bay clear of pillars!)
+    // Angles in degrees measured clockwise from North (-Z): negative = West, positive = East
+    const pillarDegs = [-122, -82, -42, 12, 52, 92, 132];
+    const mulGeo = new THREE.CylinderGeometry(0.14, 0.19, 1.0, 6);
+    pillarDegs.forEach(deg => {
+      const a = deg * Math.PI / 180;
+      const p0 = new THREE.Vector3(Math.sin(a) * botR, botY, -Math.cos(a) * botR);
+      const p1 = new THREE.Vector3(Math.sin(a) * topR, topY, -Math.cos(a) * topR);
+      const dir = new THREE.Vector3().subVectors(p1, p0);
+      const len = dir.length();
+      const mid = new THREE.Vector3().addVectors(p0, p1).multiplyScalar(0.5);
+      const mul = new THREE.Mesh(mulGeo, frameMat);
+      mul.scale.set(1, len, 1);
+      mul.position.copy(mid);
+      mul.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      cabGroup.add(mul);
+    });
+
+    // 2. Subtle outward-slanted wrap-around window glass & translucent top glare shade
+    const arcStart = -126 * Math.PI / 180;
+    const arcLen = 262 * Math.PI / 180;
+    // Note: Three.js CylinderGeometry uses angle 0 at +Z, so rotateY(Math.PI) aligns with -Z (North)
+    const glassGeo = new THREE.CylinderGeometry(topR, botR, topY - botY, 28, 1, true, -arcStart - arcLen, arcLen);
+    const glassMesh = new THREE.Mesh(glassGeo, glassMat);
+    glassMesh.rotation.y = Math.PI;
+    glassMesh.position.y = (topY + botY) * 0.5;
+    cabGroup.add(glassMesh);
+
+    const shadeH = 1.05;
+    const shadeMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(topR - 0.15, topR - 0.35, shadeH, 28, 1, true, -arcStart - arcLen, arcLen),
+      shadeMat
+    );
+    shadeMesh.rotation.y = Math.PI;
+    shadeMesh.position.y = topY - shadeH * 0.5;
+    cabGroup.add(shadeMesh);
+
+    // Top ceiling ring & thin lower window sill bar
+    const topRing = new THREE.Mesh(new THREE.TorusGeometry(topR, 0.22, 6, 36), darkMetalMat);
+    topRing.rotation.x = Math.PI / 2;
+    topRing.position.y = topY;
+    cabGroup.add(topRing);
+
+    const botRing = new THREE.Mesh(new THREE.TorusGeometry(botR, 0.16, 6, 36), lipMat);
+    botRing.rotation.x = Math.PI / 2;
+    botRing.position.y = botY;
+    cabGroup.add(botRing);
+
+    const ceiling = new THREE.Mesh(new THREE.CircleGeometry(topR + 0.5, 32), ceilingMat);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.y = topY + 0.18;
+    cabGroup.add(ceiling);
+
+    // 3. Curved wrap-around ATC Console Desk (stationary below eye-level!)
+    const deskY = -2.85;
+    const deskTop = new THREE.Mesh(
+      new THREE.RingGeometry(5.6, botR + 0.2, 32, 1, Math.PI * 0.5 - 130 * Math.PI / 180, 260 * Math.PI / 180),
+      deskMat
+    );
+    deskTop.rotation.x = -Math.PI / 2;
+    deskTop.rotation.z = 0;
+    deskTop.position.y = deskY;
+    cabGroup.add(deskTop);
+
+    // Solid desk front lip rim
+    const deskLip = new THREE.Mesh(
+      new THREE.TorusGeometry(5.6, 0.10, 6, 36, 260 * Math.PI / 180),
+      lipMat
+    );
+    deskLip.rotation.x = Math.PI / 2;
+    deskLip.rotation.z = -130 * Math.PI / 180 + Math.PI * 0.5;
+    deskLip.position.y = deskY + 0.02;
+    cabGroup.add(deskLip);
+
+    // Desk apron skirt (so looking down feels solid)
+    const skirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.6, 5.6, 1.5, 28, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x0b1019, side: THREE.DoubleSide })
+    );
+    skirt.position.y = deskY - 0.75;
+    cabGroup.add(skirt);
+
+    // Helper to place objects on the stationary desk facing the controller at (0, 0, 0)
+    const placeOnDesk = (obj, yawDeg, radius, yOffset = 0) => {
+      const a = yawDeg * Math.PI / 180;
+      obj.position.set(Math.sin(a) * radius, deskY + yOffset, -Math.cos(a) * radius);
+      obj.lookAt(0, deskY + yOffset + 0.3, 0);
+      cabGroup.add(obj);
+    };
+
+    const makeMonitor = (tex, w, h) => {
+      const mg = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.10), darkMetalMat);
+      const scr = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ map: tex })
+      );
+      scr.position.z = 0.056;
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.18), frameMat);
+      stand.position.set(0, -h * 0.5 - 0.18, -0.02);
+      mg.add(body, scr, stand);
+      return mg;
+    };
+
+    // Fixed SMR Ground Radar Monitor (front-left)
+    const smrMon = makeMonitor(createSmrMonitorTexture(), 1.65, 1.02);
+    placeOnDesk(smrMon, -32, 6.9, 0.58);
+
+    // Fixed ATIS / MET Weather Monitor (front-right)
+    const metMon = makeMonitor(createMetMonitorTexture(), 1.55, 0.96);
+    placeOnDesk(metMon, 14, 7.0, 0.55);
+
+    // Fixed Touchscreen Lights / Frequency Panel (angled flat on right side of desk)
+    const tp = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.08, 0.72),
+      new THREE.MeshBasicMaterial({ map: createTouchPanelTexture() })
+    );
+    tp.rotation.x = 0.35;
+    const tpGrp = new THREE.Group();
+    tpGrp.add(tp);
+    placeOnDesk(tpGrp, 34, 6.4, 0.16);
+
+    // Fixed Paper Flight Strip Tray (center-left of desk)
+    const tray = new THREE.Group();
+    const trayBase = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.05, 0.68), lipMat);
+    tray.add(trayBase);
+    for (let i = 0; i < 4; i++) {
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.02, 0.56),
+        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xe0f2fe : 0xfef3c7 })
+      );
+      strip.position.set(-0.56 + i * 0.37, 0.036, 0);
+      tray.add(strip);
+    }
+    placeOnDesk(tray, -12, 6.4, 0.04);
+
+    // Fixed Gooseneck Desk Microphone (resting stationary on desk, slightly right of center)
+    const micGrp = new THREE.Group();
+    const micBase = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.38), darkMetalMat);
+    const micCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.04, 0),
+      new THREE.Vector3(0, 0.55, 0.06),
+      new THREE.Vector3(-0.04, 1.02, 0.24),
+      new THREE.Vector3(-0.08, 1.24, 0.36)
+    ]);
+    const micStem = new THREE.Mesh(new THREE.TubeGeometry(micCurve, 12, 0.024, 6, false), frameMat);
+    const micHead = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), darkMetalMat);
+    micHead.scale.set(0.85, 1.25, 0.85);
+    micHead.position.set(-0.08, 1.26, 0.38);
+    micGrp.add(micBase, micStem, micHead);
+    placeOnDesk(micGrp, 4, 6.45, 0.04);
+
+    // Always render cab cleanly on top of distant scenery (but behind WebGL HUD tags)
+    scene.add(cabGroup);
+  }
+
+  function syncCabVisibility() {
+    if (cabGroup) cabGroup.visible = active && cabVisible && !inspectMode && !isTopdown;
+    // Hide the old flat 2D SVG frame so only the real stationary 3D cab is shown!
+    const cabSvg = document.getElementById('twr3d-cab-svg');
+    if (cabSvg) {
+      cabSvg.classList.add('hidden');
+      cabSvg.style.display = 'none';
+    }
+  }
+
   function setActive(flag) {
     active = !!flag;
-    const cab = document.getElementById('twr3d-cab-svg');
-    if (cab) {
-      cab.classList.toggle('hidden', !active || !cabVisible);
-      cab.style.display = (active && cabVisible) ? 'block' : 'none';
-    }
+    syncCabVisibility();
     const wrap = document.getElementById('twr3d-fx-wrap');
     if (wrap) {
       wrap.classList.toggle('hidden', !active);
@@ -1575,11 +1821,7 @@ window.VVTS = window.VVTS || {};
   }
   function setCabVisible(flag) {
     cabVisible = !!flag;
-    const cab = document.getElementById('twr3d-cab-svg');
-    if (cab) {
-      cab.classList.toggle('hidden', !active || !cabVisible);
-      cab.style.display = (active && cabVisible) ? 'block' : 'none';
-    }
+    syncCabVisibility();
   }
   function setQuality(hq) {
     highQuality = !!hq;
@@ -1603,14 +1845,12 @@ window.VVTS = window.VVTS || {};
       cam.targetY = TOWER_POS.y;
       cam.targetZ = TOWER_POS.z;
     }
-    const cab = document.getElementById('twr3d-cab-svg');
-    if (cab) {
-      cab.style.display = (inspectMode || !active || !cabVisible) ? 'none' : 'block';
-    }
+    syncCabVisibility();
   }
   function isInspecting() { return inspectMode; }
   function setPreset(name) {
     const p = PRESETS[name] || PRESETS.center;
+    isTopdown = (name === 'topdown');
     followSelected = false;
     inspectMode = false;
     inspectFlightId = null;
@@ -1620,9 +1860,7 @@ window.VVTS = window.VVTS || {};
     cam.targetX = p.x !== undefined ? p.x : TOWER_POS.x;
     cam.targetY = p.y !== undefined ? p.y : TOWER_POS.y;
     cam.targetZ = p.z !== undefined ? p.z : TOWER_POS.z;
-    // Automatically hide cab frame when in Top-Down overview
-    const cab = document.getElementById('twr3d-cab-svg');
-    if (cab) cab.style.display = (name === 'topdown' || !cabVisible) ? 'none' : '';
+    syncCabVisibility();
   }
   function resetView() { setPreset('center'); }
   function zoomBy(factor) {
@@ -1664,7 +1902,12 @@ window.VVTS = window.VVTS || {};
         }
         return;
       }
-      // Keep TWR cab view fixed — do NOT rotate/drift on mouse drag outside "Soi tàu" mode!
+      // Smooth head-turn inside the stationary 3D TWR cab (pillars, desk, monitors & mic stay put!)
+      if (moveFromDown > 4) followSelected = false;
+      if (moveFromDown > 2) {
+        cam.targetYaw += dx * 0.0038;
+        cam.targetPitch = Math.max(-0.44, Math.min(0.24, cam.targetPitch - dy * 0.0028));
+      }
     });
     canvas.addEventListener('pointerup', (e) => {
       dragging = false;
