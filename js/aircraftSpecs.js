@@ -101,6 +101,18 @@ window.VVTS = window.VVTS || {};
       mask: false, satcom: true, cargo: false, mainCargoDoorPort: false,
       bubblePinch: 0.025, highWing: false, tTail: false, prop: false, hump: false, doubleDeck: false
     },
+    A339: {
+      label: 'Airbus A330-900neo',
+      family: 'airbus',
+      len: 63.66, span: 64.00, widthM: 5.64, heightM: 5.64, tailH: 16.79,
+      engines: 2, engR: 1.62, engL: 5.25, engSpan: 0.31, bladeCount: 20, chinFlat: 0.0, chevron: false,
+      wingPos: 0.025, rootChord: 12.4, tipChord: 2.25, sweepDeg: 30.0, dihedralDeg: 5.6,
+      tip: 'scimitar', flapTracks: 5, doors: 4,
+      gearH: 3.25, noseGearX: 24.4, mainGearX: -1.9, mainGearZ: 5.34,
+      tireR: 0.66, noseTireR: 0.46, bogie: 'quad', bogieTiltDeg: 10,
+      mask: true, satcom: true, cargo: false, mainCargoDoorPort: false,
+      bubblePinch: 0.025, highWing: false, tTail: false, prop: false, hump: false, doubleDeck: false
+    },
     B789: {
       label: 'Boeing 787-9',
       family: 'boeing',
