@@ -616,7 +616,7 @@ window.VVTS = window.VVTS || {};
   // 9. Real Airlines, Telephony, Aircraft, SIDs & STARs at VVTS (69 airlines: 7 DOM, 48 INTL, 14 CARGO)
   const AIRLINES = {
     // --- Domestic / Vietnamese Carriers (7) ---
-    HVN: { name: 'Vietnam Airlines', telephony: 'Vietnam', cat: 'DOM', ac: ['A321', 'A359', 'B789'] },
+    HVN: { name: 'Vietnam Airlines', telephony: 'Vietnam', cat: 'DOM', ac: ['A321', 'A359', 'B789', 'B78X'] },
     VJC: { name: 'Vietjet Air', telephony: 'Vietjet', cat: 'DOM', ac: ['A321', 'A320', 'A333'] },
     BAV: { name: 'Bamboo Airways', telephony: 'Bamboo', cat: 'DOM', ac: ['A320', 'A321'] },
     VAG: { name: 'Vietravel Airlines', telephony: 'Vietravel', cat: 'DOM', ac: ['A321', 'A320'] },
@@ -625,7 +625,7 @@ window.VVTS = window.VVTS || {};
     SPA: { name: 'Sun PhuQuoc Airways', telephony: 'Sun PhuQuoc', cat: 'DOM', ac: ['A321', 'A320'] },
 
     // --- International: Southeast Asia (16) ---
-    SIA: { name: 'Singapore Airlines', telephony: 'Singapore', cat: 'INTL', ac: ['B789', 'A359', 'B738'] },
+    SIA: { name: 'Singapore Airlines', telephony: 'Singapore', cat: 'INTL', ac: ['B78X', 'B789', 'A359', 'B738'] },
     TGW: { name: 'Scoot', telephony: 'Scooter', cat: 'INTL', ac: ['A320', 'A321', 'B788', 'B789'] },
     THA: { name: 'Thai Airways', telephony: 'Thai', cat: 'INTL', ac: ['A320', 'B788', 'B77W'] },
     TVJ: { name: 'Thai Vietjet Air', telephony: 'Thaiviet Jet', cat: 'INTL', ac: ['A320', 'A321'] },
@@ -645,16 +645,16 @@ window.VVTS = window.VVTS || {};
     // --- International: East Asia (23) ---
     CPA: { name: 'Cathay Pacific', telephony: 'Cathay', cat: 'INTL', ac: ['A333', 'A359', 'B77W'] },
     GBA: { name: 'Greater Bay Airlines', telephony: 'Greater Bay', cat: 'INTL', ac: ['B738'] },
-    EVA: { name: 'EVA Air', telephony: 'Eva', cat: 'INTL', ac: ['B77W', 'B789', 'A321'] },
+    EVA: { name: 'EVA Air', telephony: 'Eva', cat: 'INTL', ac: ['B77W', 'B789', 'B78X', 'A321'] },
     CAL: { name: 'China Airlines', telephony: 'Dynasty', cat: 'INTL', ac: ['A359', 'B77W', 'A333'] },
     SJX: { name: 'Starlux Airlines', telephony: 'Starwalker', cat: 'INTL', ac: ['A321', 'A333', 'A359'] },
-    KAL: { name: 'Korean Air', telephony: 'Korean Air', cat: 'INTL', ac: ['B77W', 'A333', 'B789'] },
+    KAL: { name: 'Korean Air', telephony: 'Korean Air', cat: 'INTL', ac: ['B77W', 'A333', 'B789', 'B78X'] },
     AAR: { name: 'Asiana Airlines', telephony: 'Asiana', cat: 'INTL', ac: ['A359', 'A333', 'B77W'] },
     TWB: { name: 'T\'way Air', telephony: 'Tee Way', cat: 'INTL', ac: ['B738', 'A333'] },
     JJA: { name: 'Jeju Air', telephony: 'Jeju Air', cat: 'INTL', ac: ['B738'] },
     JNA: { name: 'Jin Air', telephony: 'Jin Air', cat: 'INTL', ac: ['B738'] },
     ABL: { name: 'Air Busan', telephony: 'Air Busan', cat: 'INTL', ac: ['A321', 'A320'] },
-    ANA: { name: 'All Nippon Airways', telephony: 'All Nippon', cat: 'INTL', ac: ['B788', 'B789'] },
+    ANA: { name: 'All Nippon Airways', telephony: 'All Nippon', cat: 'INTL', ac: ['B788', 'B789', 'B78X'] },
     JAL: { name: 'Japan Airlines', telephony: 'Japan Air', cat: 'INTL', ac: ['B788', 'B789', 'B763'] },
     TZP: { name: 'ZIPAIR Tokyo', telephony: 'Zippy', cat: 'INTL', ac: ['B788'] },
     CSN: { name: 'China Southern', telephony: 'China Southern', cat: 'INTL', ac: ['A321', 'B789', 'A333'] },
@@ -672,7 +672,7 @@ window.VVTS = window.VVTS || {};
     AIC: { name: 'Air India', telephony: 'Air India', cat: 'INTL', ac: ['A320', 'A321', 'B788'] },
     UAE: { name: 'Emirates', telephony: 'Emirates', cat: 'INTL', ac: ['B77W'] },
     QTR: { name: 'Qatar Airways', telephony: 'Qatari', cat: 'INTL', ac: ['B77W', 'B788', 'A359'] },
-    ETD: { name: 'Etihad Airways', telephony: 'Etihad', cat: 'INTL', ac: ['B789', 'B77W'] },
+    ETD: { name: 'Etihad Airways', telephony: 'Etihad', cat: 'INTL', ac: ['B789', 'B78X', 'B77W'] },
     THY: { name: 'Turkish Airlines', telephony: 'Turkish', cat: 'INTL', ac: ['A359', 'B789'] },
     AFR: { name: 'Air France', telephony: 'Air France', cat: 'INTL', ac: ['A359', 'B77W'] },
     QFA: { name: 'Qantas', telephony: 'Qantas', cat: 'INTL', ac: ['A333', 'B789'] },

@@ -113,6 +113,18 @@ window.VVTS = window.VVTS || {};
       mask: false, satcom: true, cargo: false, mainCargoDoorPort: false,
       bubblePinch: 0.0, highWing: false, tTail: false, prop: false, hump: false, doubleDeck: false
     },
+    B78X: {
+      label: 'Boeing 787-10',
+      family: 'boeing',
+      len: 68.28, span: 60.12, widthM: 5.77, heightM: 5.97, tailH: 17.02,
+      engines: 2, engR: 1.65, engL: 5.25, engSpan: 0.31, bladeCount: 20, chinFlat: 0.0, chevron: true,
+      wingPos: 0.015, rootChord: 12.6, tipChord: 2.10, sweepDeg: 32.2, dihedralDeg: 6.2,
+      tip: 'raked', flapTracks: 5, doors: 4,
+      gearH: 3.32, noseGearX: 26.8, mainGearX: -2.0, mainGearZ: 4.90,
+      tireR: 0.66, noseTireR: 0.45, bogie: 'quad', bogieTiltDeg: 9,
+      mask: false, satcom: true, cargo: false, mainCargoDoorPort: false,
+      bubblePinch: 0.0, highWing: false, tTail: false, prop: false, hump: false, doubleDeck: false
+    },
     B788: {
       label: 'Boeing 787-8',
       family: 'boeing',

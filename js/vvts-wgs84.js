@@ -129,7 +129,7 @@ window.VVTS = window.VVTS || {};
   // Real-world aircraft wingspans (meters) for stand compatibility check
   const AIRCRAFT_SPAN_M = {
     AT72: 27.05, B738: 35.79, A320: 35.80, A321: 35.80,
-    B763: 47.57, B76F: 47.57, B788: 60.12, B789: 60.12,
+    B763: 47.57, B76F: 47.57, B788: 60.12, B789: 60.12, B78X: 60.12,
     A333: 60.30, A359: 64.75, B77W: 64.80, B77F: 64.80, B748: 68.45
   };
 
