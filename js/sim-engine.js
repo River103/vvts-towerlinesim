@@ -321,7 +321,7 @@ window.VVTS = window.VVTS || {};
   }
 
   function isOnMyFreq(f) {
-    return activePosition === 'ALL' || (f && f.freq === activePosition);
+    return activePosition === 'ALL' || activePosition === 'AUTO' || (f && f.freq === activePosition);
   }
 
   // ==================== COMMAND DISPATCHER ====================
@@ -903,7 +903,7 @@ window.VVTS = window.VVTS || {};
 
     if (toRemove.length) toRemove.forEach(removeFlight);
 
-    // Check Ground Separation Conflicts (only warn when two MOVING aircraft dangerously converge; never spam on orderly queues!)
+    // Check Ground Separation Conflicts (only genuine converging collision courses — no false alarms on yields/queues!)
     conflictIds.clear();
     for (let i = 0; i < flights.length; i++) {
       for (let j = i + 1; j < flights.length; j++) {
@@ -912,12 +912,22 @@ window.VVTS = window.VVTS || {};
         if (a.state === 'ARRIVED' || b.state === 'ARRIVED') continue;
         if (a.state === 'CLR_WAIT' || b.state === 'CLR_WAIT') continue;
         if (a.waitingInQueue || b.waitingInQueue) continue;
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (d < 24 && a.speedKt > 5 && b.speedKt > 5) {
-          conflictIds.add(a.id);
-          conflictIds.add(b.id);
-          if (!a.holdManual && !b.holdManual) {
-            triggerRimcas(`XUNG ĐỘT MẶT ĐẤT: ${a.cs} và ${b.cs} tiến quá gần nhau! Hãy bấm HOLD POSITION.`, 6);
+        if (a.speedKt <= 6 || b.speedKt <= 6) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 0.1 && d < 16) {
+          const ar = (a.deg || 0) * Math.PI / 180;
+          const br = (b.deg || 0) * Math.PI / 180;
+          const vax = Math.cos(ar) * a.speedKt, vay = Math.sin(ar) * a.speedKt;
+          const vbx = Math.cos(br) * b.speedKt, vby = Math.sin(br) * b.speedKt;
+          const closing = ((vax - vbx) * dx + (vay - vby) * dy) / d;
+          if (closing > 3) {
+            conflictIds.add(a.id);
+            conflictIds.add(b.id);
+            if (!a.holdManual && !b.holdManual) {
+              triggerRimcas(`XUNG ĐỘT MẶT ĐẤT: ${a.cs} và ${b.cs} tiến quá gần nhau! Hãy bấm HOLD POSITION.`, 6);
+            }
           }
         }
       }
@@ -928,7 +938,7 @@ window.VVTS = window.VVTS || {};
       safeRecoveryTimer = 0;
     } else if (safetyScore < 100) {
       safeRecoveryTimer += dt;
-      if (safeRecoveryTimer >= 8) {
+      if (safeRecoveryTimer >= 4) {
         safetyScore = 100;
         safeRecoveryTimer = 0;
         updateStats();
@@ -1179,24 +1189,49 @@ window.VVTS = window.VVTS || {};
     return null;
   }
 
+  function isGroundSpotClear(f, x, y, radiusPx = 78) {
+    for (const o of flights) {
+      if (o.id === f.id || o.altFt > 50) continue;
+      if (o.state === 'CLR_WAIT' || o.state === 'PARKED' || o.state === 'ARRIVED') continue;
+      if (Math.hypot(o.x - x, o.y - y) < radiusPx) return false;
+    }
+    return true;
+  }
+
   function runAiAssist(f) {
     // Pass isAiCall = true so AI runs silently in the background without stealing focus or audio!
     let acted = false;
+    const data = D();
 
     if (f.state === 'CLR_WAIT') {
-      acted = executeCommand({ type: 'CLR_IFR', flightId: f.id }, true);
+      // Smart CLR: stage departures calmly instead of flooding the apron all at once
+      const rampReady = flights.filter(o => o.state === 'PARKED' || o.state === 'PUSHBACK' || o.state === 'PUSHED').length;
+      if (rampReady < 5) {
+        acted = executeCommand({ type: 'CLR_IFR', flightId: f.id }, true);
+      }
     }
     else if (f.state === 'PARKED') {
+      // Smart GND Pushback: check terminal busy AND pushback alley completely clear of taxiing traffic!
       const termPushing = flights.some(o => o.id !== f.id && o.terminal === f.terminal && (o.state === 'PUSHBACK' || o.state === 'PUSHED'));
-      if (!termPushing) acted = executeCommand({ type: 'PUSHBACK', flightId: f.id }, true);
+      const pbId = data.getStandPushbackNode ? data.getStandPushbackNode(f.gate) : null;
+      const pbNode = pbId && data.NODES ? data.NODES[pbId] : null;
+      const gateClear = isGroundSpotClear(f, f.x, f.y, 72);
+      const alleyClear = pbNode ? isGroundSpotClear(f, pbNode.x, pbNode.y, 82) : true;
+      if (!termPushing && gateClear && alleyClear) {
+        acted = executeCommand({ type: 'PUSHBACK', flightId: f.id }, true);
+      }
     }
     else if (f.state === 'HOLD_AFTER_CROSS') {
       acted = executeCommand({ type: 'TAXI', flightId: f.id }, true);
     }
     else if (f.state === 'PUSHED') {
+      // Smart GND Taxi: only release into taxiway when nearby lane is clear (unless actively blocking someone behind)
       const taxiQueueCount = flights.filter(o => o.state === 'TAXI_OUT' || o.state === 'HOLD_RWY').length;
       const blockingOthers = flights.some(o => o.id !== f.id && o._blockedBy === f.id);
-      if (taxiQueueCount < 6 || blockingOthers) acted = executeCommand({ type: 'TAXI', flightId: f.id }, true);
+      const nearbyClear = isGroundSpotClear(f, f.x, f.y, 78);
+      if (blockingOthers || (taxiQueueCount < 5 && nearbyClear)) {
+        acted = executeCommand({ type: 'TAXI', flightId: f.id }, true);
+      }
     }
     else if (f.state === 'HOLD_CROSS') {
       if (!isRunwayOccupied('07R/25L', f.id, { crossingX: f.x })) acted = executeCommand({ type: 'CROSS_RWY', flightId: f.id }, true);
