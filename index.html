@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VVTS TowerLineSim — Mô phỏng Thực hành KSKL Tân Sơn Nhất (SGN)</title>
+  <link rel="stylesheet" href="css/styles.css?v=37" />
+  <!-- Local Three.js WebGL Engine + Bloom Post-Processing (0ms offline load!) -->
+  <script defer src="vendor/three/three.min.js"></script>
+  <script defer src="vendor/three/CopyShader.js"></script>
+  <script defer src="vendor/three/LuminosityHighPassShader.js"></script>
+  <script defer src="vendor/three/EffectComposer.js"></script>
+  <script defer src="vendor/three/ShaderPass.js"></script>
+  <script defer src="vendor/three/RenderPass.js"></script>
+  <script defer src="vendor/three/UnrealBloomPass.js"></script>
+  <script defer src="js/vvts-data.js?v=52"></script>
+  <script defer src="js/vvts-wgs84.js?v=52"></script>
+  <script defer src="js/live-weather.js?v=42"></script>
+  <script defer src="js/audio.js?v=24"></script>
+  <script defer src="js/phraseology.js?v=52"></script>
+  <script defer src="js/tutorial.js?v=52"></script>
+  <script defer src="js/renderer-2d.js?v=52"></script>
+  <script defer src="js/loftUtils.js?v=53"></script>
+  <script defer src="js/aircraftSpecs.js?v=53"></script>
+  <script defer src="js/aircraftLiveries.js?v=53"></script>
+  <script defer src="js/aircraftBuilder.js?v=53"></script>
+  <script defer src="js/renderer-3d.js?v=54"></script>
+  <script defer src="js/sim-engine.js?v=59"></script>
+</head>
+<body>
+  <div id="app-shell">
+
+    <!-- ==================== TOP WORKSTATION BAR ==================== -->
+    <header id="topbar">
+      <div class="brand-group">
+        <div class="brand-badge">VVTS TOWERLINE</div>
+        <div class="brand-title">
+          <strong>Tân Sơn Nhất ATC Sim (SGN)</strong>
+          <span>TWR 118.7 • GND1 121.9 • GND2 121.6</span>
+        </div>
+        <div id="atis-pill" class="atis-pill" title="Nhấp để nghe/đọc chi tiết ATIS VVTS">
+          <span class="atis-code">ATIS <span id="atis-code">K</span></span>
+          <span id="atis-short">25012KT Q1010 • 25R/25L</span>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="stat-strip">
+          <span>Active: <strong id="stat-active" class="stat-in">0</strong></span>
+          <span class="sep">|</span>
+          <span>Hoàn tất: <strong id="stat-handled" class="stat-ok">0</strong></span>
+          <span class="sep">|</span>
+          <span>An toàn: <strong id="stat-safety" class="stat-ok">100%</strong></span>
+          <span class="sep">|</span>
+          <span id="sim-clock">14:15:00</span>
+        </div>
+
+        <select id="scenario-select" class="select-ctrl" title="Chọn kịch bản ca trực">
+          <option value="guided">Hướng dẫn 10 bước</option>
+          <option value="mixed">Ca hỗn hợp (T1–T3)</option>
+          <option value="peak">Giờ cao điểm</option>
+          <option value="night_cargo">Ca đêm Cargo</option>
+        </select>
+
+        <button id="btn-wind" class="btn btn-cyan" title="Đảo hướng gió khai thác">⇄ RWY 25R/25L</button>
+        <button id="btn-theme" class="btn" title="Chuyển giữa Dark Radar và AIP Print Sáng">🗺️ AIP Sáng</button>
+        <button id="btn-handbook" class="btn btn-amber" title="Sổ tay hướng dẫn KSKL VVTS">📖 Sổ tay</button>
+        <button id="btn-import" class="btn btn-purple" title="Nạp lịch bay CSV/JSON thực tế">+ Nạp bay</button>
+        <button id="btn-mute" class="btn" title="Bật/tắt âm thanh radio & giọng đọc">🔊 Thoại</button>
+        <select id="voice-gender-select" class="select-ctrl voice-select" title="Chọn giọng đọc radio (Nam cũ / Nữ)">
+          <option value="male">♂ Nam</option>
+          <option value="female">♀ Nữ</option>
+        </select>
+        <button id="btn-speed" class="btn mono">1x</button>
+        <button id="btn-pause" class="btn">⏸ Tạm dừng</button>
+      </div>
+    </header>
+
+    <!-- RIMCAS Safety Alert Banner -->
+    <div id="rimcas-banner" class="hidden">
+      <div>⚠️ RIMCAS ALERT: <span id="rimcas-msg">Phát hiện xâm nhập đường băng!</span></div>
+      <button id="btn-dismiss-rimcas" class="btn btn-danger" style="height:24px;">Đã nắm</button>
+    </div>
+
+    <!-- ==================== 3-COLUMN ATCO WORKSTATION ==================== -->
+    <div id="workspace">
+
+      <!-- LEFT COLUMN: ELECTRONIC FLIGHT PROGRESS STRIPS (EFPS) -->
+      <aside class="panel-left">
+        <div class="panel-header">
+          <h2>Băng Phi Diễn (EFPS)</h2>
+          <button id="btn-spawn" class="btn btn-primary" style="height:24px;font-size:10.5px;">+ Chuyến mới</button>
+        </div>
+
+        <div class="position-bar" title="Chọn vị trí điều hành — AI tự hỗ trợ các tần số khác">
+          <button class="pos-btn active" data-pos="ALL">TẤT CẢ</button>
+          <button class="pos-btn" data-pos="CLR">CLR</button>
+          <button class="pos-btn" data-pos="GND1">GND 1</button>
+          <button class="pos-btn" data-pos="GND2">GND 2</button>
+          <button class="pos-btn" data-pos="TWR">TWR</button>
+        </div>
+        <div id="role-ai-banner" class="role-ai-banner">
+          Bạn đang trực: <strong>TẤT CẢ vị trí</strong> (Không có AI phụ)
+        </div>
+
+        <div class="filter-tabs">
+          <button class="tab-btn active" data-filter="ALL">Tất cả (<span id="cnt-all">0</span>)</button>
+          <button class="tab-btn" data-filter="ARR">Đến (<span id="cnt-arr">0</span>)</button>
+          <button class="tab-btn" data-filter="DEP">Đi (<span id="cnt-dep">0</span>)</button>
+        </div>
+
+        <div id="strips-list"></div>
+      </aside>
+
+      <!-- CENTER COLUMN: COACH BAR + 2D AIP CHART / 3D TOWER VIEW -->
+      <main class="panel-center">
+        <!-- Coach-Led Guided Session Bar -->
+        <div id="coach-bar" class="hidden">
+          <div class="coach-left">
+            <div id="coach-step-badge" class="coach-step-badge">BƯỚC 1/10</div>
+            <div class="coach-body">
+              <div id="coach-title" class="coach-title">Khám phá Trạm KSKL VVTS</div>
+              <div id="coach-desc" class="coach-desc">Đọc thông tin ATIS và làm quen sơ đồ AIP.</div>
+              <span id="coach-phrase" class="coach-phrase"></span>
+            </div>
+          </div>
+          <div class="coach-actions">
+            <button id="coach-prev-btn" class="mini-btn" title="Bước trước">◀</button>
+            <button id="coach-auto-btn" class="btn btn-success" style="height:26px;font-size:11px;">Thực hiện gợi ý</button>
+            <button id="coach-next-btn" class="mini-btn" title="Bỏ qua sang bước tiếp">▶</button>
+            <button id="coach-close-btn" class="mini-btn" title="Tắt thanh hướng dẫn">✕</button>
+          </div>
+        </div>
+
+        <!-- Viewport Toolbar -->
+        <div id="viewport-toolbar">
+          <div class="toolbar-group">
+            <button id="btn-view-2d" class="mini-btn active">2D AIP Radar</button>
+            <button id="btn-view-3d" class="mini-btn">🗼 3D Tháp KSKL</button>
+            <button id="btn-start-guide" class="mini-btn" style="color:#2dd4bf;border-color:#14b8a6;">🎓 Hướng dẫn 10 bước</button>
+          </div>
+
+          <div class="toolbar-group">
+            <button class="mini-btn" data-cam="0,0,1920,940">Toàn cảnh</button>
+            <button class="mini-btn" data-cam="60,240,920,420">T3 / GND 1</button>
+            <button class="mini-btn" data-cam="920,240,960,520">T1–T2 / GND 2</button>
+            <button class="mini-btn" data-cam="780,220,660,360">Hot Spots</button>
+          </div>
+
+          <div class="toolbar-group">
+            <label class="toggle-chip"><input type="checkbox" id="chk-hs" checked />HS 1–6</label>
+            <label class="toggle-chip"><input type="checkbox" id="chk-gnd" checked />Ranh GND1/2</label>
+            <label class="toggle-chip"><input type="checkbox" id="chk-labels" checked />Nhãn TWY</label>
+          </div>
+        </div>
+
+        <!-- Stage (2D SVG + 3D Canvas) -->
+        <div id="viewport-stage">
+          <svg id="radar-svg" viewBox="0 0 1920 940" xmlns="http://www.w3.org/2000/svg"></svg>
+          <canvas id="tower3d-canvas" class="hidden"></canvas>
+          <svg id="twr3d-cab-svg" class="hidden" viewBox="0 0 1200 700" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6;">
+            <defs>
+              <linearGradient id="cabGlass" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.07"/>
+                <stop offset="22%" stop-color="#ffffff" stop-opacity="0.0"/>
+                <stop offset="85%" stop-color="#0f172a" stop-opacity="0.0"/>
+                <stop offset="100%" stop-color="#0f172a" stop-opacity="0.28"/>
+              </linearGradient>
+              <linearGradient id="mullionGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#070b14"/>
+                <stop offset="48%" stop-color="#1e293b"/>
+                <stop offset="55%" stop-color="#334155"/>
+                <stop offset="100%" stop-color="#070b14"/>
+              </linearGradient>
+            </defs>
+            <rect x="0" y="0" width="1200" height="700" fill="url(#cabGlass)"/>
+            <polygon points="158,0 174,0 142,700 124,700" fill="url(#mullionGrad)" opacity="0.96"/>
+            <polygon points="1026,0 1042,0 1076,700 1058,700" fill="url(#mullionGrad)" opacity="0.96"/>
+            <rect x="0" y="0" width="1200" height="10" fill="#070b14" opacity="0.94"/>
+            <rect x="0" y="10" width="1200" height="2" fill="#334155" opacity="0.8"/>
+            <rect x="0" y="680" width="1200" height="20" fill="#070b14" opacity="0.96"/>
+            <line x1="0" y1="680" x2="1200" y2="680" stroke="#475569" stroke-width="2"/>
+          </svg>
+
+          <div id="tower3d-overlay" class="hidden">
+            <span style="color:#94a3b8;">Hướng:</span>
+            <button class="mini-btn" data-3d-cam="west">← 07L/07R</button>
+            <button class="mini-btn active" data-3d-cam="center">Giữa (T3/S)</button>
+            <button class="mini-btn" data-3d-cam="east">25R/25L →</button>
+            <button class="mini-btn" data-3d-cam="t2">T2/VAECO</button>
+            <button class="mini-btn" data-3d-cam="topdown" title="Góc nhìn từ trên cao đối chiếu bản đồ 2D">⬇ Trên cao</button>
+            <button class="mini-btn" id="btn-3d-follow" title="Camera tự liếc theo tàu bay đang chọn">🎯 Theo tàu</button>
+            <button class="mini-btn" id="btn-3d-inspect" title="Xoay 360° soi cận cảnh tàu bay đang chọn (phím I)">🔍 Soi tàu</button>
+            <button class="mini-btn" id="btn-3d-zin" title="Phóng to ống nhòm">+</button>
+            <button class="mini-btn" id="btn-3d-zout" title="Thu nhỏ góc nhìn">−</button>
+            <span style="color:#475569;">|</span>
+            <button class="mini-btn active" data-tod="day">Ngày</button>
+            <button class="mini-btn" data-tod="sunset">Hoàng hôn</button>
+            <button class="mini-btn" data-tod="night">Đêm</button>
+            <button class="mini-btn active" id="btn-3d-cab" title="Bật/tắt khung kính buồng đài TWR">Khung kính</button>
+            <button class="mini-btn active" id="btn-3d-hq" title="Chuyển chất lượng cao (Bloom+Shadow) / Nhẹ (cho máy yếu)">HD</button>
+          </div>
+
+          <div id="wake-banner"></div>
+          <div id="hs-tooltip" class="hidden"></div>
+
+          <div id="viewport-hud" class="hidden">
+            <div><strong id="hud-cs" class="mono" style="color:var(--accent-in);">HVN244</strong> — <span id="hud-phase">Chờ cấp IFR</span></div>
+            <div id="hud-info" class="mono" style="color:var(--text-muted);">Bãi 75 • RWY 25L</div>
+          </div>
+        </div>
+      </main>
+
+      <!-- RIGHT COLUMN: PTT VOICE, CLEARANCE PAD & VHF LOG -->
+      <aside class="panel-right">
+        <div class="panel-header">
+          <h2>Điều Khiển Thoại &amp; Lệnh ATC</h2>
+          <span id="ctrl-target-label" class="mono" style="font-size:11px;font-weight:800;color:var(--accent-in);">Chưa chọn</span>
+        </div>
+
+        <!-- Voice PTT + Phraseology CLI -->
+        <div id="ptt-card">
+          <!-- Dynamic Spoken Phraseology Guide Card -->
+          <div id="phrase-guide-card" class="phrase-guide-card">
+            <div class="pg-head">
+              <span id="pg-title">Nói mẫu chuẩn ICAO</span>
+              <div class="pg-head-right">
+                <span id="pg-freq" class="mono">—</span>
+                <button id="btn-hide-pg" type="button" class="pg-toggle-btn" title="Ẩn bảng hướng dẫn nói mẫu" aria-label="Ẩn bảng hướng dẫn nói mẫu">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-5.94"/>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19"/>
+                    <line x1="1" y1="1" x2="23" y2="23"/>
+                  </svg>
+                  <span>Ẩn</span>
+                </button>
+              </div>
+            </div>
+            <div id="pg-en" class="pg-en">Chọn một tàu bay để xem câu huấn lệnh tiếng Anh mẫu cần nói qua PTT.</div>
+            <div id="pg-vi" class="pg-vi"></div>
+            <div class="pg-actions">
+              <button id="pg-listen-btn" type="button" class="mini-btn" disabled>🔊 Nghe mẫu</button>
+              <button id="pg-fill-btn" type="button" class="mini-btn" disabled>📋 Điền vào CLI</button>
+            </div>
+          </div>
+          <button id="btn-show-pg" type="button" class="mini-btn pg-show-btn hidden" title="Hiện lại bảng hướng dẫn nói mẫu chuẩn ICAO">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+            <span>Hiện hướng dẫn nói mẫu</span>
+          </button>
+
+          <button id="btn-ptt" type="button">
+            <span class="ptt-dot"></span>
+            <span id="ptt-btn-label">BẤM HOẶC GIỮ ĐỂ NÓI (PTT / SPACE)</span>
+          </button>
+          <div class="ptt-meter"><div id="ptt-meter-fill" class="ptt-meter-fill"></div></div>
+          <div class="ptt-options">
+            <label class="toggle-chip" title="Bật để tự động gửi lệnh ngay khi nói xong; tắt nếu muốn sửa văn bản trước khi bấm Gửi">
+              <input type="checkbox" id="chk-auto-send" checked />Tự gửi lệnh khi nói xong
+            </label>
+            <button id="btn-replay-rec" type="button" class="mini-btn" disabled title="Nghe lại đoạn ghi âm bạn vừa nói">▶ Nghe lại</button>
+          </div>
+          <div id="ptt-transcript">Mẹo: Nói theo khung hướng dẫn phía trên — chữ sẽ ghi trực tiếp vào ô văn bản bên dưới!</div>
+          <form id="cli-form">
+            <input id="cli-input" type="text" placeholder="Văn bản ghi âm / gõ lệnh nhanh..." />
+            <button type="submit" class="btn btn-primary">Gửi</button>
+          </form>
+        </div>
+
+        <!-- Smart Clearance Pad -->
+        <div id="clearance-pad">
+          <div>
+            <div class="cmd-section-title"><span>1. Delivery &amp; Ground (121.9 / 121.6)</span><span>CLR / GND</span></div>
+            <div class="cmd-grid">
+              <button id="btn-cmd-clr" class="btn btn-purple" disabled>📋 Cấp IFR / SQ</button>
+              <button id="btn-cmd-push" class="btn" disabled>▶ Đẩy lùi (Push)</button>
+              <button id="btn-cmd-taxi" class="btn btn-amber" disabled>🚕 Huấn lệnh Taxi</button>
+              <button id="btn-cmd-hold" class="btn btn-danger" disabled>✋ Dừng chờ (Hold)</button>
+              <button id="btn-cmd-resume" class="btn btn-success" disabled style="grid-column:span 2;justify-content:center;">⏩ Tiếp tục lăn (Continue Taxi)</button>
+            </div>
+          </div>
+          <div>
+            <div class="cmd-section-title"><span>2. Tower Control (118.7 MHz)</span><span>TWR</span></div>
+            <div class="cmd-grid">
+              <button id="btn-cmd-cross" class="btn btn-cyan" disabled>✚ Cắt qua ĐCHC</button>
+              <button id="btn-cmd-lineup" class="btn btn-purple" disabled>🛫 Lên ĐCHC chờ</button>
+              <button id="btn-cmd-takeoff" class="btn btn-success" disabled>🚀 Cho Cất cánh</button>
+              <button id="btn-cmd-land" class="btn btn-primary" disabled>🛬 Cho Hạ cánh</button>
+              <button id="btn-cmd-goaround" class="btn btn-danger" disabled style="grid-column:span 2;justify-content:center;">↻ Bay lại vòng 2 (GO AROUND)</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ==================== PRE-SHIFT LANDING MODAL ==================== -->
+  <div id="landing-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2>Chào mừng đến Đài KSKL Tân Sơn Nhất — VVTS TowerLineSim</h2>
+      </div>
+      <div class="modal-body">
+        <div class="landing-hero">
+          <div class="brand-badge" style="display:inline-block;">HO CHI MINH / TAN SON NHAT INTL (VVTS / SGN)</div>
+          <h1>Thực hành Kiểm soát Không lưu bằng Giọng nói &amp; Sơ đồ AIP</h1>
+          <p>Mô phỏng chuẩn xác 2 đường CHC <strong>07L/25R &amp; 07R/25L</strong>, hệ thống đường lăn <strong>P2–P6, S, S1–S10, V, Y1–Y8</strong>, 6 điểm nóng <strong>HS1–HS6</strong> và 3 nhà ga <strong>T1 – T2 – T3</strong> cùng <strong>Cargo &amp; VAECO</strong>.</p>
+        </div>
+
+        <!-- SEPARATE STANDALONE MODE: 10-Step Guided Training (All positions combined) -->
+        <div class="guided-standalone-banner" data-start-scenario="guided">
+          <div class="guided-banner-left">
+            <span class="mode-tag">CHẾ ĐỘ HỌC TẬP RIÊNG • KHÔNG PHÂN BIỆT 4 VỊ TRÍ</span>
+            <h3>🎓 Hướng dẫn 10 bước trọn quy trình (Guided Session)</h3>
+            <p>HLV ảo dẫn từng bước xuyên suốt <strong>TẤT CẢ</strong> các khâu: ATIS → PTT → Cấp IFR → Pushback T3 → Lăn V/S → Cất cánh 25L → Hạ cánh 25R → Cắt 25L → Đỗ T2.</p>
+          </div>
+          <div class="guided-banner-cta">Bắt đầu học →</div>
+        </div>
+
+        <div class="section-divider"><span>HOẶC VÀO CA TRỰC THỰC TẾ (CHỌN VỊ TRÍ RIÊNG)</span></div>
+
+        <div class="role-picker-box">
+          <div class="role-picker-title">1. Chọn vai trò / vị trí bạn muốn trực trên đài KSKL (AI sẽ tự làm các vị trí còn lại):</div>
+          <div class="role-picker-grid">
+            <button type="button" class="role-pick-btn active" data-pick-pos="ALL">
+              <strong>🎛️ TẤT CẢ</strong><span>Tự làm hết 4 vị trí</span>
+            </button>
+            <button type="button" class="role-pick-btn" data-pick-pos="CLR">
+              <strong>📋 DELIVERY</strong><span>Chỉ cấp IFR / Squawk</span>
+            </button>
+            <button type="button" class="role-pick-btn" data-pick-pos="GND1">
+              <strong>🚕 GND 1 (121.9)</strong><span>Chỉ lo T3, V, S6–S10</span>
+            </button>
+            <button type="button" class="role-pick-btn" data-pick-pos="GND2">
+              <strong>🚕 GND 2 (121.6)</strong><span>Chỉ lo T1/T2/Cargo</span>
+            </button>
+            <button type="button" class="role-pick-btn" data-pick-pos="TWR">
+              <strong>🗼 TOWER (118.7)</strong><span>Chỉ lo ĐCHC &amp; cắt băng</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="role-picker-title" style="margin-bottom:6px;">2. Chọn kịch bản ca trực thực tế:</div>
+        <div class="mode-cards">
+          <div class="mode-card" data-start-scenario="mixed">
+            <h3>🛫 Ca hỗn hợp thực tế</h3>
+            <p>29 hãng bay đa dạng: Vietnam Airlines, Vietjet, Bamboo, Singapore, Korean Air, Emirates &amp; Cargo.</p>
+          </div>
+          <div class="mode-card" data-start-scenario="peak">
+            <h3>🔥 Giờ cao điểm VVTS</h3>
+            <p>Lưu lượng dày đặc qua các điểm nóng HS1–HS6, đòi hỏi sắp xếp phân cách &amp; wake turbulence chính xác.</p>
+          </div>
+          <div class="mode-card" data-start-scenario="night_cargo">
+            <h3>🌙 Ca đêm Cargo &amp; Heavy</h3>
+            <p>Đội tàu thân rộng B748, B77F, B77W, B789 hoạt động dày đặc. Thử kết hợp góc nhìn <strong>3D Ban đêm</strong>!</p>
+          </div>
+        </div>
+
+        <div class="freq-strip">
+          <div><span>TOWER (TWR)</span><strong>118.7 MHz</strong></div>
+          <div><span>GROUND 1 (T3/WEST)</span><strong>121.9 MHz PRI</strong></div>
+          <div><span>GROUND 2 (T1/T2/EAST)</span><strong>121.6 MHz PRI</strong></div>
+          <div><span>HCMC APPROACH</span><strong>120.5 MHz</strong></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 4-TAB COMPREHENSIVE HANDBOOK MODAL ==================== -->
+  <div id="handbook-modal" class="modal-backdrop hidden">
+    <div class="modal-box wide">
+      <div class="modal-header">
+        <h2>📖 Sổ tay Thực hành Kiểm soát Không lưu — VVTS Tân Sơn Nhất</h2>
+        <button id="close-handbook" class="modal-close">✕</button>
+      </div>
+      <div class="hb-tabs">
+        <button class="hb-tab active" data-hb="steps">1. Quy trình 10 bước</button>
+        <button class="hb-tab" data-hb="aip">2. Sơ đồ AIP &amp; HS1–HS6</button>
+        <button class="hb-tab" data-hb="phrase">3. Mẫu câu ICAO (Phraseology)</button>
+        <button class="hb-tab" data-hb="tips">4. Hướng dẫn PTT &amp; An toàn</button>
+      </div>
+      <div id="hb-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ==================== LIVE FLIGHT DATA IMPORTER MODAL ==================== -->
+  <div id="import-modal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2>+ Nạp Dữ liệu Chuyến bay Thực tế (CSV hoặc JSON)</h2>
+        <button id="close-import" class="modal-close">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+        <p style="margin:0;color:var(--text-muted);font-size:12px;">
+          Dán dữ liệu CSV (<code>Callsign, Loại, ARR/DEP, Bãi</code>) hoặc mảng JSON (ví dụ trích từ FlightRadar24 / lịch bay thực tế SGN). Các bãi hợp lệ:
+          <strong class="mono">T3: 71,73,75,77,79,81 | T1: 25,29,33,37 | T2: 12,15,18,20 | Cargo: 1,3,5 | VAECO: 1H,2H,3H</strong>.
+        </p>
+        <textarea id="import-textarea" class="import-box">HVN216, A359, DEP, 73
+SIA184, B789, ARR, 18
+VJC138, A321, ARR, 71
+FDX5194, B77F, DEP, 1
+KAL682, B77W, DEP, 12
+BAV210, A320, DEP, 29</textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="btn-cancel-import" class="btn">Hủy</button>
+          <button id="btn-confirm-import" class="btn btn-primary">Nạp vào Radar VVTS</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
