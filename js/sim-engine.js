@@ -820,9 +820,9 @@ window.VVTS = window.VVTS || {};
           const dirX = dist > 0.001 ? dx / dist : 0;
           const dirY = dist > 0.001 ? dy / dist : 0;
 
-          // Check if ANY other ground aircraft is directly ahead in our narrow forward lane (44px, dot > 0.65)
+          // Check if ANY other ground aircraft is ahead with WTC-aware spacing so tails never overlap
           const blocker = (f.state === 'TAXI_OUT' || f.state === 'TAXI_IN' || f.state === 'LINEUP')
-            ? findAircraftAhead(f, dirX, dirY, 44)
+            ? findAircraftAhead(f, dirX, dirY)
             : null;
 
           if (blocker) {
@@ -830,7 +830,7 @@ window.VVTS = window.VVTS || {};
             f.speedKt = 0;
             if (f.state === 'TAXI_OUT' && f.holdTargetNode) {
               const hn = data.NODES[f.holdTargetNode];
-              if (hn && Math.hypot(f.x - hn.x, f.y - hn.y) < 30 && blocker.state === 'HOLD_RWY') {
+              if (hn && Math.hypot(f.x - hn.x, f.y - hn.y) < 88 && (blocker.state === 'HOLD_RWY' || blocker.waitingInQueue)) {
                 f.freq = 'TWR';
               }
             }
@@ -1069,7 +1069,16 @@ window.VVTS = window.VVTS || {};
     return [];
   }
 
-  function findAircraftAhead(f, dirX, dirY, minSpacingPx = 44) {
+  function acHalfLengthPx(f) {
+    const w = (f && f.wtc) || 'M';
+    if (w === 'J') return 24;
+    if (w === 'H') return 21;
+    if (w === 'L') return 11;
+    return 15;
+  }
+
+  function findAircraftAhead(f, dirX, dirY) {
+    const myHalf = acHalfLengthPx(f);
     for (const o of flights) {
       if (o.id === f.id) continue;
       if (o.altFt > 50) continue;
@@ -1077,12 +1086,16 @@ window.VVTS = window.VVTS || {};
       const dx = o.x - f.x;
       const dy = o.y - f.y;
       const d = Math.hypot(dx, dy);
+      const minSpacingPx = myHalf + acHalfLengthPx(o) + 22;
       if (d > 0.1 && d < minSpacingPx) {
         const dot = (dx / d) * dirX + (dy / d) * dirY;
-        // Strict forward cone (dot > 0.65) so parallel taxiways S/V never block each other!
-        if (dot > 0.65) {
-          // Deadlock breaker: if the other aircraft is ALSO waiting on us symmetrically, let the earlier ID go first
-          if (o.waitingInQueue && f.id < o.id && o.state !== 'HOLD_RWY' && o.state !== 'HOLD_CROSS') {
+        // Forward lane cone (catches curved approach queues cleanly without blocking distant parallel taxiways)
+        if (dot > 0.45 || (d < myHalf + acHalfLengthPx(o) + 8 && dot > 0.12)) {
+          // Only break true head-on deadlocks (when `o` is actually pointing BACK toward `f`),
+          // NEVER skip past an aircraft waiting nose-to-tail in front of us in a holding queue!
+          const oRad = (o.deg || 0) * Math.PI / 180;
+          const oFacingBackDot = Math.cos(oRad) * (-dx / d) + Math.sin(oRad) * (-dy / d);
+          if (o.waitingInQueue && oFacingBackDot > 0.35 && f.id < o.id && o.state !== 'HOLD_RWY' && o.state !== 'HOLD_CROSS') {
             continue;
           }
           return o;
