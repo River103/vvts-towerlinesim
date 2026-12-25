@@ -377,7 +377,7 @@ window.VVTS = window.VVTS || {};
       if (f.kind === 'ARR' || cmd.stand) {
         const targetStand = (cmd.stand && data.NODES[cmd.stand]) ? cmd.stand : f.gate;
         f.gate = targetStand;
-        const route = data.findRoute(startNode, targetStand, { allowRunway: false });
+        const route = data.findRoute(startNode, targetStand, { allowRunway: false, preferInboundV: true });
         if (!route.nodes.length) {
           logRadio('SYSTEM', `Không tìm thấy đường lăn từ vị trí hiện tại tới bãi ${targetStand}. Hãy cấp lệnh Cross RWY trước nếu đang ở phía Bắc đường băng 07R/25L!`, 'warn');
           valid = false;
@@ -402,7 +402,7 @@ window.VVTS = window.VVTS || {};
           holdNode = 'H_' + cmd.intersection;
         }
         ctx.holdLabel = data.NODES[holdNode].label || holdNode;
-        const route = data.findRoute(startNode, holdNode, { allowRunway: false });
+        const route = data.findRoute(startNode, holdNode, { allowRunway: false, preferOutboundS: true });
         if (!route.nodes.length) {
           valid = false;
           logRadio('SYSTEM', `Không tìm thấy đường lăn hợp lệ tới ${ctx.holdLabel}.`, 'warn');
@@ -1176,16 +1176,15 @@ window.VVTS = window.VVTS || {};
           const sameHeadingDot = dirX * oDirX + dirY * oDirY;
           const isSingleFileQueue = sameHeadingDot > 0.62 && dot > 0.52;
 
-          // In a true single-file queue, ALWAYS wait behind the aircraft ahead to keep safe spacing
-          if (isSingleFileQueue) {
-            return o;
-          }
-
-          // Flexible Right-of-Way Yield at crossing / merging / head-on junctions:
-          // 1. Mutual block or multi-aircraft wait cycle (up to 12 hops): highest priority goes first
+          // 1. ALWAYS break true multi-aircraft deadlock cycles (even across mixed single-file / merging segments!)
           const mutualOrCycle = (o._blockedBy === f.id) || (o.waitingInQueue && isInBlockCycle(f, o.id));
           if (mutualOrCycle && hasHigherYieldPriority(f, o)) {
             continue;
+          }
+
+          // In a true non-cyclic single-file queue, wait behind the aircraft ahead to keep safe spacing
+          if (isSingleFileQueue) {
+            return o;
           }
           // 2. Dynamic stall release: if stuck > 3.0s at a congested junction behind a stopped non-ATC-held aircraft,
           //    let the higher-priority (or longest-waiting) aircraft drain the chokepoint smoothly!

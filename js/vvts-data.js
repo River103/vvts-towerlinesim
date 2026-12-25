@@ -546,8 +546,12 @@ window.VVTS = window.VVTS || {};
         const isRwyEdge = edge.twy === '07L/25R' || edge.twy === '07R/25L';
         if (isRwyEdge && !allowRunway) continue;
         let penalty = 0;
+        const preferInboundV = !!options.preferInboundV;
+        const preferOutboundS = !!options.preferOutboundS;
+        if (preferInboundV && edge.twy === 'S') penalty += 260;   // Inbound arrivals prefer TWY V
+        if (preferOutboundS && edge.twy === 'V') penalty += 220;  // Outbound departures prefer TWY S
         if (edge.twy === 'Y' && curr.id !== startId && edge.to !== endId && !NODES[edge.to].gate) {
-          penalty = 60;
+          penalty += 60;
         }
         if (NODES[edge.to].gate && edge.to !== endId) penalty += 10000;
         if ((NODES[edge.to].hold || NODES[edge.to].rwy) && edge.to !== endId && !allowRunway) {
