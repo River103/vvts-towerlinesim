@@ -1270,13 +1270,24 @@ window.VVTS = window.VVTS || {};
         const wt = wakeTimers[f.rwy];
         const heavyWakeBlock = wt && wt.secLeft > 0 && (wt.wtc === 'H' || wt.wtc === 'J') && (f.wtc === 'M' || f.wtc === 'L');
         const minDepGapBlock = wt && ((wt.wtc === 'H' || wt.wtc === 'J') ? wt.secLeft > 95 : wt.secLeft > 0);
-        if (!heavyWakeBlock && !minDepGapBlock) {
+        const arrPreparingToLand = flights.some(o => o.state === 'APPROACH' || o.state === 'LANDING_ROLL');
+        // Real-life VVTS Tower rhythm: line up and wait while an arrival is on approach/landing
+        // OR while wake/departure separation cooldown is still counting down!
+        if (arrPreparingToLand || heavyWakeBlock || minDepGapBlock) {
+          acted = executeCommand({ type: 'LINEUP', flightId: f.id }, true);
+        } else {
           acted = executeCommand({ type: 'TAKEOFF', flightId: f.id }, true);
         }
       }
     }
     else if (f.state === 'LINEUP' && !f.clearedTakeoff) {
-      if (!isRunwayOccupied('07R/25L', f.id)) acted = executeCommand({ type: 'TAKEOFF', flightId: f.id }, true);
+      const anyCrossWaiting = flights.some(o => o.state === 'HOLD_CROSS' && (!o.waypoints || o.wpIdx >= o.waypoints.length || Math.abs(o.y - 242) < 16));
+      const wt = wakeTimers[f.rwy];
+      const heavyWakeBlock = wt && wt.secLeft > 0 && (wt.wtc === 'H' || wt.wtc === 'J') && (f.wtc === 'M' || f.wtc === 'L');
+      const minDepGapBlock = wt && ((wt.wtc === 'H' || wt.wtc === 'J') ? wt.secLeft > 95 : wt.secLeft > 0);
+      if (!isRunwayOccupied('07R/25L', f.id) && !anyCrossWaiting && !heavyWakeBlock && !minDepGapBlock) {
+        acted = executeCommand({ type: 'TAKEOFF', flightId: f.id }, true);
+      }
     }
     else if (f.state === 'APPROACH' && !f.clearedToLand) {
       if (!isRunwayOccupied('07L/25R')) acted = executeCommand({ type: 'LAND', flightId: f.id }, true);
