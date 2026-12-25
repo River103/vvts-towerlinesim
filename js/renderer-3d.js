@@ -1020,21 +1020,21 @@ window.VVTS = window.VVTS || {};
     vaeco.castShadow = true;
     scene.add(vaeco);
 
-    // OLD TWR Landmark Cylinder (reference point near HS 4)
+    // OLD TWR Landmark Cylinder (tucked cleanly on T1 courtyard, clear of all taxiways & TWR camera)
     if (D.META && D.META.oldTowerCoords) {
       const ot = D.META.oldTowerCoords;
       const oldTwr = new THREE.Mesh(
-        new THREE.CylinderGeometry(5.5, 7, 32, 12),
+        new THREE.CylinderGeometry(4.2, 5.4, 24, 16),
         new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.5, metalness: 0.3 })
       );
-      oldTwr.position.set(ot.x, 16, ot.y);
+      oldTwr.position.set(ot.x, 12, ot.y);
       oldTwr.castShadow = true;
       scene.add(oldTwr);
       const oldCap = new THREE.Mesh(
-        new THREE.CylinderGeometry(7.2, 6.2, 6, 12),
+        new THREE.CylinderGeometry(5.6, 4.8, 5, 16),
         new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.6 })
       );
-      oldCap.position.set(ot.x, 34, ot.y);
+      oldCap.position.set(ot.x, 26, ot.y);
       scene.add(oldCap);
     }
 

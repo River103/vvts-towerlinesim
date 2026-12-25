@@ -68,7 +68,7 @@ window.VVTS = window.VVTS || {};
     magVar: '1°W',
     arpCoords: { x: 1035, y: 272 },
     towerCoords: { x: 1135, y: 588, heightM: 48 }, // TWR/ABN between T1 & T2
-    oldTowerCoords: { x: 992, y: 444 },
+    oldTowerCoords: { x: 1096, y: 596 },           // OLD TWR tucked cleanly on landside courtyard beside T1 (clear of all taxiways!)
     frequencies: {
       ATIS: { name: 'ATIS', mhz: '128.0', desc: 'Thông tin thời tiết & đường băng' },
       CLR:  { name: 'DELIVERY', mhz: '121.9', desc: 'Cấp huấn lệnh đường bay IFR (Clearance)' },
