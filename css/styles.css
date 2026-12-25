@@ -320,8 +320,8 @@ body.theme-aip .btn-purple { color: #5b21b6; background: #ede9fe; }
 /* ==================== LEFT PANEL: EFPS STRIPS ==================== */
 .position-bar {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 3px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-panel);

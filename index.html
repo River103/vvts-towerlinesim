@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VVTS TowerLineSim — Mô phỏng Thực hành KSKL Tân Sơn Nhất (SGN)</title>
-  <link rel="stylesheet" href="css/styles.css?v=38" />
+  <link rel="stylesheet" href="css/styles.css?v=39" />
   <!-- Local Three.js WebGL Engine + Bloom Post-Processing (0ms offline load!) -->
   <script defer src="vendor/three/three.min.js"></script>
   <script defer src="vendor/three/CopyShader.js"></script>
@@ -93,12 +93,12 @@
         </div>
 
         <div class="position-bar" title="Chọn vị trí điều hành — AI tự hỗ trợ các tần số khác">
+          <button class="pos-btn" data-pos="AUTO" title="AI tự động điều hành cả 4 vị trí (CLR, GND 1, GND 2, TWR) để quan sát">🤖 AI</button>
           <button class="pos-btn active" data-pos="ALL">TẤT CẢ</button>
+          <button class="pos-btn" data-pos="TWR">TWR</button>
           <button class="pos-btn" data-pos="CLR">CLR</button>
           <button class="pos-btn" data-pos="GND1">GND 1</button>
           <button class="pos-btn" data-pos="GND2">GND 2</button>
-          <button class="pos-btn" data-pos="TWR">TWR</button>
-          <button class="pos-btn" data-pos="AUTO" title="AI tự động điều hành cả 4 vị trí (CLR, GND 1, GND 2, TWR) để quan sát">🤖 AI</button>
         </div>
         <div id="role-ai-banner" class="role-ai-banner">
           Bạn đang trực: <strong>TẤT CẢ vị trí</strong> (Không có AI phụ)
