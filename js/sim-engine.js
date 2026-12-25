@@ -488,14 +488,14 @@ window.VVTS = window.VVTS || {};
       // Wake turbulence warning check! (Applies to BOTH Medium & Light behind Heavy/Super!)
       const wt = wakeTimers[f.rwy];
       if (wt && wt.secLeft > 0 && (wt.wtc === 'H' || wt.wtc === 'J') && (f.wtc === 'M' || f.wtc === 'L')) {
-        logRadio('ADVISORY', `CAUTION WAKE TURBULENCE! ${f.cs} (${f.wtc}) cất cánh sau ${wt.cs} (${wt.wtc}) chưa đủ 120s (còn ${Math.ceil(wt.secLeft)}s).`, 'warn');
+        logRadio('ADVISORY', `CAUTION WAKE TURBULENCE! ${f.cs} (${f.wtc}) cất cánh sau ${wt.cs} (${wt.wtc}) chưa đủ giãn cách (còn ${Math.ceil(wt.secLeft)}s).`, 'warn');
         safetyScore = Math.max(0, safetyScore - 5);
         updateStats();
       }
       if (f.wtc === 'H' || f.wtc === 'J') {
-        wakeTimers[f.rwy] = { cs: f.cs, type: f.ac, wtc: f.wtc, secLeft: 120 };
+        wakeTimers[f.rwy] = { cs: f.cs, type: f.ac, wtc: f.wtc, secLeft: 55 };
       } else {
-        wakeTimers[f.rwy] = { cs: f.cs, type: f.ac, wtc: f.wtc, secLeft: 25 };
+        wakeTimers[f.rwy] = { cs: f.cs, type: f.ac, wtc: f.wtc, secLeft: 15 };
       }
       const startN = windDir === '25' ? 'R2_25L' : 'R2_07R';
       const endN = windDir === '25' ? 'R2_S10' : 'R2_25L';
@@ -676,16 +676,15 @@ window.VVTS = window.VVTS || {};
     const data = D();
     const act = getActiveRunways();
 
+    // Priority-ordered AI Dispatcher (runs TWR/runway actions BEFORE ground/CLR so nothing ever starves!)
+    if (dt > 0 && aiGlobalCooldown <= 0 && (activePosition === 'AUTO' || (activePosition !== 'ALL' && currentScenario !== 'guided'))) {
+      if (runAiDispatcher()) {
+        aiGlobalCooldown = activePosition === 'AUTO' ? 1.2 : 3.2;
+      }
+    }
+
     flights.forEach(f => {
       if (dt === 0) return;
-
-      // AI auto-assist: handles other positions in single-role mode, or ALL 4 positions in 🤖 AI mode!
-      if ((activePosition === 'AUTO' || (activePosition !== 'ALL' && f.freq !== activePosition)) && currentScenario !== 'guided') {
-        if (aiGlobalCooldown <= 0) {
-          const acted = runAiAssist(f);
-          if (acted) aiGlobalCooldown = activePosition === 'AUTO' ? 1.8 : 4.5;
-        }
-      }
 
       if (f.holdManual) return;
 
@@ -1207,13 +1206,41 @@ window.VVTS = window.VVTS || {};
     return null;
   }
 
-  function isGroundSpotClear(f, x, y, radiusPx = 78) {
+  function isGroundSpotClear(f, x, y, radiusPx = 46) {
     for (const o of flights) {
       if (o.id === f.id || o.altFt > 50) continue;
       if (o.state === 'CLR_WAIT' || o.state === 'PARKED' || o.state === 'ARRIVED') continue;
+      // Only block for actively moving / pushing traffic (never permanently freeze on a distant parked/queued jet!)
+      if (o.speedKt <= 1 && o.state !== 'PUSHBACK') continue;
       if (Math.hypot(o.x - x, o.y - y) < radiusPx) return false;
     }
     return true;
+  }
+
+  function aiFlightPriority(f) {
+    if (f.state === 'APPROACH' && !f.clearedToLand) return 1;
+    if (f.state === 'HOLD_CROSS') return 2;
+    if (f.state === 'LINEUP' && !f.clearedTakeoff) return 3;
+    if (f.state === 'HOLD_RWY') return 4;
+    if (f.state === 'HOLD_AFTER_CROSS') return 5;
+    if (f.holdManual) return 6;
+    if (f.state === 'PUSHED') return 7;
+    if (f.state === 'PARKED') return 8;
+    if (f.state === 'CLR_WAIT') return 9;
+    return 99;
+  }
+
+  function runAiDispatcher() {
+    const candidates = flights
+      .filter(f => activePosition === 'AUTO' || f.freq !== activePosition)
+      .map(f => ({ f, prio: aiFlightPriority(f) }))
+      .filter(x => x.prio < 99)
+      .sort((a, b) => a.prio - b.prio);
+
+    for (const item of candidates) {
+      if (runAiAssist(item.f)) return true;
+    }
+    return false;
   }
 
   function runAiAssist(f) {
@@ -1221,20 +1248,28 @@ window.VVTS = window.VVTS || {};
     let acted = false;
     const data = D();
 
+    if (f.holdManual) {
+      // Auto-resume manually held aircraft in AI mode once immediate area is clear
+      if (isGroundSpotClear(f, f.x, f.y, 44)) {
+        acted = executeCommand({ type: 'RESUME', flightId: f.id }, true);
+      }
+      return acted;
+    }
+
     if (f.state === 'CLR_WAIT') {
       // Smart CLR: stage departures calmly instead of flooding the apron all at once
       const rampReady = flights.filter(o => o.state === 'PARKED' || o.state === 'PUSHBACK' || o.state === 'PUSHED').length;
-      if (rampReady < 5) {
+      if (rampReady < 6) {
         acted = executeCommand({ type: 'CLR_IFR', flightId: f.id }, true);
       }
     }
     else if (f.state === 'PARKED') {
-      // Smart GND Pushback: check terminal busy AND pushback alley completely clear of taxiing traffic!
+      // Smart GND Pushback: check terminal busy AND pushback alley clear of moving traffic (calibrated to 43–75px stand spacing!)
       const termPushing = flights.some(o => o.id !== f.id && o.terminal === f.terminal && (o.state === 'PUSHBACK' || o.state === 'PUSHED'));
       const pbId = data.getStandPushbackNode ? data.getStandPushbackNode(f.gate) : null;
       const pbNode = pbId && data.NODES ? data.NODES[pbId] : null;
-      const gateClear = isGroundSpotClear(f, f.x, f.y, 72);
-      const alleyClear = pbNode ? isGroundSpotClear(f, pbNode.x, pbNode.y, 82) : true;
+      const gateClear = isGroundSpotClear(f, f.x, f.y, 44);
+      const alleyClear = pbNode ? isGroundSpotClear(f, pbNode.x, pbNode.y, 48) : true;
       if (!termPushing && gateClear && alleyClear) {
         acted = executeCommand({ type: 'PUSHBACK', flightId: f.id }, true);
       }
@@ -1243,11 +1278,11 @@ window.VVTS = window.VVTS || {};
       acted = executeCommand({ type: 'TAXI', flightId: f.id }, true);
     }
     else if (f.state === 'PUSHED') {
-      // Smart GND Taxi: only release into taxiway when nearby lane is clear (unless actively blocking someone behind)
+      // Smart GND Taxi: release when moving lane is clear (or immediately if blocking someone behind)
       const taxiQueueCount = flights.filter(o => o.state === 'TAXI_OUT' || o.state === 'HOLD_RWY').length;
       const blockingOthers = flights.some(o => o.id !== f.id && o._blockedBy === f.id);
-      const nearbyClear = isGroundSpotClear(f, f.x, f.y, 78);
-      if (blockingOthers || (taxiQueueCount < 5 && nearbyClear)) {
+      const nearbyClear = isGroundSpotClear(f, f.x, f.y, 46);
+      if (blockingOthers || (taxiQueueCount < 6 && nearbyClear)) {
         acted = executeCommand({ type: 'TAXI', flightId: f.id }, true);
       }
     }
@@ -1268,7 +1303,7 @@ window.VVTS = window.VVTS || {};
       if (!rwyBusy && !anyCrossWaiting && !anyDepActive) {
         const wt = wakeTimers[f.rwy];
         const heavyWakeBlock = wt && wt.secLeft > 0 && (wt.wtc === 'H' || wt.wtc === 'J') && (f.wtc === 'M' || f.wtc === 'L');
-        const minDepGapBlock = wt && ((wt.wtc === 'H' || wt.wtc === 'J') ? wt.secLeft > 95 : wt.secLeft > 0);
+        const minDepGapBlock = wt && ((wt.wtc === 'H' || wt.wtc === 'J') ? wt.secLeft > 40 : wt.secLeft > 0);
         const arrPreparingToLand = flights.some(o => o.state === 'APPROACH' || o.state === 'LANDING_ROLL');
         // Real-life VVTS Tower rhythm: line up and wait while an arrival is on approach/landing
         // OR while wake/departure separation cooldown is still counting down!
@@ -1283,13 +1318,21 @@ window.VVTS = window.VVTS || {};
       const anyCrossWaiting = flights.some(o => o.state === 'HOLD_CROSS' && (!o.waypoints || o.wpIdx >= o.waypoints.length || Math.abs(o.y - 242) < 16));
       const wt = wakeTimers[f.rwy];
       const heavyWakeBlock = wt && wt.secLeft > 0 && (wt.wtc === 'H' || wt.wtc === 'J') && (f.wtc === 'M' || f.wtc === 'L');
-      const minDepGapBlock = wt && ((wt.wtc === 'H' || wt.wtc === 'J') ? wt.secLeft > 95 : wt.secLeft > 0);
+      const minDepGapBlock = wt && ((wt.wtc === 'H' || wt.wtc === 'J') ? wt.secLeft > 40 : wt.secLeft > 0);
       if (!isRunwayOccupied('07R/25L', f.id) && !anyCrossWaiting && !heavyWakeBlock && !minDepGapBlock) {
         acted = executeCommand({ type: 'TAKEOFF', flightId: f.id }, true);
       }
     }
     else if (f.state === 'APPROACH' && !f.clearedToLand) {
-      if (!isRunwayOccupied('07L/25R')) acted = executeCommand({ type: 'LAND', flightId: f.id }, true);
+      const arrRwy = data.RUNWAYS['07L/25R'];
+      const thrX = windDir === '25' ? arrRwy.thrEastX : arrRwy.dthrWestX;
+      const distToThr = Math.abs(f.x - thrX);
+      if (!isRunwayOccupied('07L/25R')) {
+        acted = executeCommand({ type: 'LAND', flightId: f.id }, true);
+      } else if (distToThr < 175) {
+        // Runway still occupied on short final -> real-world Go Around!
+        acted = executeCommand({ type: 'GOAROUND', flightId: f.id }, true);
+      }
     }
 
     return acted;
