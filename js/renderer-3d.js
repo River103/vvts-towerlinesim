@@ -1602,7 +1602,7 @@ window.VVTS = window.VVTS || {};
     ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 20px monospace'; ctx.fillText('250/08', 130, 56);
     ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 18px monospace'; ctx.fillText('Q1010', 130, 86);
     ctx.fillStyle = '#94a3b8'; ctx.font = '12px monospace'; ctx.fillText('VIS 10KM  FEW020', 128, 114);
-    ctx.fillStyle = '#22c55e'; ctx.font = 'bold 12px monospace'; ctx.fillText('TWR 118.7  GND 121.9', 14, 144);
+    ctx.fillStyle = '#22c55e'; ctx.font = 'bold 11px monospace'; ctx.fillText('TWR 118.7  G1 121.9  G2 121.6', 12, 144);
     const tex = new THREE.CanvasTexture(c);
     tex.encoding = THREE.sRGBEncoding;
     return tex;
