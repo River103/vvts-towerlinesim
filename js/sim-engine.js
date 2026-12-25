@@ -661,11 +661,11 @@ window.VVTS = window.VVTS || {};
     flights.forEach(f => {
       if (dt === 0) return;
 
-      // Single-position AI auto-assist keeps departures/arrivals flowing realistically
-      if (activePosition !== 'ALL' && f.freq !== activePosition && currentScenario !== 'guided') {
+      // AI auto-assist: handles other positions in single-role mode, or ALL 4 positions in 🤖 AI mode!
+      if ((activePosition === 'AUTO' || (activePosition !== 'ALL' && f.freq !== activePosition)) && currentScenario !== 'guided') {
         if (aiGlobalCooldown <= 0) {
           const acted = runAiAssist(f);
-          if (acted) aiGlobalCooldown = 4.5;
+          if (acted) aiGlobalCooldown = activePosition === 'AUTO' ? 1.8 : 4.5;
         }
       }
 
@@ -1013,7 +1013,8 @@ window.VVTS = window.VVTS || {};
     CLR:  'DELIVERY (CLR 121.9)',
     GND1: 'GROUND 1 (121.9 • T3/V)',
     GND2: 'GROUND 2 (121.6 • T1/T2/Cargo)',
-    TWR:  'TOWER (118.7 • ĐCHC & cắt băng)'
+    TWR:  'TOWER (118.7 • ĐCHC & cắt băng)',
+    AUTO: '🤖 AI TỰ ĐỘNG (Cả 4 vị trí)'
   };
 
   function setActivePosition(pos, announce = true) {
@@ -1029,6 +1030,8 @@ window.VVTS = window.VVTS || {};
     if (banner) {
       if (activePosition === 'ALL') {
         banner.innerHTML = 'Bạn đang trực: <strong>TẤT CẢ vị trí</strong> (Tắt AI hỗ trợ)';
+      } else if (activePosition === 'AUTO') {
+        banner.innerHTML = '🤖 AI đang tự động điều hành: <strong>CLR, GND 1, GND 2, TWR</strong>';
       } else {
         const others = ['CLR', 'GND1', 'GND2', 'TWR'].filter(x => x !== activePosition).join(', ');
         banner.innerHTML = `Vai trò: <strong>${ROLE_LABELS[activePosition]}</strong> • 🤖 AI lo: <strong>${others}</strong>`;
@@ -1037,7 +1040,9 @@ window.VVTS = window.VVTS || {};
     if (announce) {
       const others = activePosition === 'ALL'
         ? 'Không có AI hỗ trợ'
-        : `AI tự động xử lý: ${['CLR', 'GND1', 'GND2', 'TWR'].filter(x => x !== activePosition).join(', ')}`;
+        : (activePosition === 'AUTO'
+          ? 'AI tự động xử lý cả 4 vị trí: CLR, GND 1, GND 2, TWR'
+          : `AI tự động xử lý: ${['CLR', 'GND1', 'GND2', 'TWR'].filter(x => x !== activePosition).join(', ')}`);
       logRadio('SHIFT', `Đã chuyển vai trò trực: ${ROLE_LABELS[activePosition]}`, 'sys', others);
     }
     renderStrips();
