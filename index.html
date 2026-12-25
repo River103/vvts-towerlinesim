@@ -24,7 +24,7 @@
   <script defer src="js/aircraftSpecs.js?v=53"></script>
   <script defer src="js/aircraftLiveries.js?v=54"></script>
   <script defer src="js/aircraftBuilder.js?v=53"></script>
-  <script defer src="js/renderer-3d.js?v=55"></script>
+  <script defer src="js/renderer-3d.js?v=56"></script>
   <script defer src="js/sim-engine.js?v=61"></script>
 </head>
 <body>
@@ -160,57 +160,142 @@
           <canvas id="tower3d-canvas" class="hidden"></canvas>
           <svg id="twr3d-cab-svg" class="hidden" viewBox="0 0 1200 700" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6;">
             <defs>
+              <!-- Subtle cab window anti-glare glass -->
               <linearGradient id="cabGlass" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.06"/>
-                <stop offset="16%" stop-color="#e0f2fe" stop-opacity="0.02"/>
-                <stop offset="30%" stop-color="#ffffff" stop-opacity="0.0"/>
-                <stop offset="86%" stop-color="#0b1220" stop-opacity="0.0"/>
-                <stop offset="100%" stop-color="#070b14" stop-opacity="0.34"/>
+                <stop offset="0%" stop-color="#0f172a" stop-opacity="0.16"/>
+                <stop offset="12%" stop-color="#bae6fd" stop-opacity="0.03"/>
+                <stop offset="40%" stop-color="#ffffff" stop-opacity="0.0"/>
+                <stop offset="88%" stop-color="#090f1d" stop-opacity="0.0"/>
+                <stop offset="100%" stop-color="#05080f" stop-opacity="0.30"/>
               </linearGradient>
-              <linearGradient id="mullionGrad" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stop-color="#06090f"/>
-                <stop offset="22%" stop-color="#1e293b"/>
-                <stop offset="48%" stop-color="#334155"/>
-                <stop offset="68%" stop-color="#172033"/>
+              <!-- Acoustic ceiling overhang -->
+              <linearGradient id="cabCeiling" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#11161f"/>
+                <stop offset="68%" stop-color="#1f2733"/>
+                <stop offset="100%" stop-color="#0c1118"/>
+              </linearGradient>
+              <!-- Pull-down translucent glare roller shade -->
+              <linearGradient id="cabShade" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#070a10" stop-opacity="0.82"/>
+                <stop offset="88%" stop-color="#111827" stop-opacity="0.46"/>
+                <stop offset="100%" stop-color="#1e293b" stop-opacity="0.62"/>
+              </linearGradient>
+              <!-- Slanted beveled steel mullions matching real VVTS tower cab -->
+              <linearGradient id="mullionLeft" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#070b12"/>
+                <stop offset="28%" stop-color="#283548"/>
+                <stop offset="56%" stop-color="#475569"/>
+                <stop offset="82%" stop-color="#1a2433"/>
                 <stop offset="100%" stop-color="#05080e"/>
               </linearGradient>
-              <linearGradient id="cabVisor" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#070b14" stop-opacity="0.96"/>
-                <stop offset="65%" stop-color="#0f172a" stop-opacity="0.72"/>
-                <stop offset="100%" stop-color="#0f172a" stop-opacity="0.0"/>
+              <linearGradient id="mullionRight" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#05080e"/>
+                <stop offset="22%" stop-color="#1a2433"/>
+                <stop offset="48%" stop-color="#475569"/>
+                <stop offset="76%" stop-color="#283548"/>
+                <stop offset="100%" stop-color="#070b12"/>
               </linearGradient>
-              <linearGradient id="cabSill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#1e293b"/>
-                <stop offset="18%" stop-color="#0f172a"/>
-                <stop offset="100%" stop-color="#04070d"/>
-              </linearGradient>
+              <!-- Faint glass specular reflections -->
               <linearGradient id="glassGlint" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.055"/>
-                <stop offset="42%" stop-color="#ffffff" stop-opacity="0.0"/>
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.06"/>
+                <stop offset="40%" stop-color="#ffffff" stop-opacity="0.0"/>
                 <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
               </linearGradient>
+              <!-- ATC console desk top surface -->
+              <linearGradient id="consoleBody" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#1f293b"/>
+                <stop offset="20%" stop-color="#111827"/>
+                <stop offset="100%" stop-color="#05080f"/>
+              </linearGradient>
+              <linearGradient id="smrScreen" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0b1d2b"/>
+                <stop offset="100%" stop-color="#061019"/>
+              </linearGradient>
             </defs>
-            <!-- Subtle anti-glare cab glass tint & diagonal reflection -->
+
+            <!-- Subtle glass tint & diagonal reflection -->
             <rect x="0" y="0" width="1200" height="700" fill="url(#cabGlass)"/>
-            <polygon points="180,0 410,0 245,700 135,700" fill="url(#glassGlint)"/>
-            <polygon points="780,0 970,0 1075,700 945,700" fill="url(#glassGlint)" opacity="0.65"/>
-            <!-- Beveled angled TWR cab steel mullions -->
-            <polygon points="164,0 179,0 144,700 128,700" fill="url(#mullionGrad)" opacity="0.94"/>
-            <line x1="179" y1="0" x2="144" y2="700" stroke="#64748b" stroke-width="0.9" opacity="0.45"/>
-            <polygon points="1021,0 1036,0 1072,700 1056,700" fill="url(#mullionGrad)" opacity="0.94"/>
-            <line x1="1021" y1="0" x2="1056" y2="700" stroke="#64748b" stroke-width="0.9" opacity="0.45"/>
-            <!-- Top angled glare visor & ceiling beam -->
-            <rect x="0" y="0" width="1200" height="9" fill="#06090f" opacity="0.95"/>
-            <rect x="0" y="9" width="1200" height="1.5" fill="#475569" opacity="0.72"/>
-            <rect x="0" y="10" width="1200" height="14" fill="url(#cabVisor)"/>
-            <!-- Lower console brow / cab window sill -->
-            <rect x="0" y="681" width="1200" height="19" fill="url(#cabSill)" opacity="0.96"/>
-            <line x1="0" y1="681" x2="1200" y2="681" stroke="#475569" stroke-width="1.5" opacity="0.85"/>
-            <line x1="145" y1="688" x2="1055" y2="688" stroke="#1e293b" stroke-width="1" opacity="0.9"/>
-            <!-- Subtle console trim indicators -->
-            <circle cx="176" cy="690" r="2" fill="#22c55e" opacity="0.55"/>
-            <circle cx="186" cy="690" r="2" fill="#38bdf8" opacity="0.45"/>
-            <circle cx="1024" cy="690" r="2" fill="#f59e0b" opacity="0.45"/>
+            <polygon points="150,24 390,24 220,670 110,670" fill="url(#glassGlint)"/>
+            <polygon points="720,24 910,24 1020,670 860,670" fill="url(#glassGlint)" opacity="0.6"/>
+
+            <!-- Pull-down translucent dark glare shade across top of windows -->
+            <rect x="0" y="20" width="1200" height="26" fill="url(#cabShade)"/>
+            <line x1="0" y1="46" x2="1200" y2="46" stroke="#475569" stroke-width="1.2" opacity="0.72"/>
+            <rect x="572" y="45" width="56" height="3" rx="1.5" fill="#64748b" opacity="0.7"/>
+
+            <!-- Real VVTS-style outward-tilted structural window mullions -->
+            <!-- Left bay mullion (leaning outward at top) -->
+            <polygon points="196,0 218,0 162,700 140,700" fill="url(#mullionLeft)" opacity="0.95"/>
+            <line x1="218" y1="0" x2="162" y2="700" stroke="#94a3b8" stroke-width="1" opacity="0.42"/>
+            <line x1="196" y1="0" x2="140" y2="700" stroke="#020617" stroke-width="1.2" opacity="0.9"/>
+
+            <!-- Center-right panoramic bay mullion (thin & realistic like Photo 2) -->
+            <polygon points="846,0 862,0 896,700 880,700" fill="url(#mullionRight)" opacity="0.93"/>
+            <line x1="846" y1="0" x2="880" y2="700" stroke="#94a3b8" stroke-width="0.9" opacity="0.4"/>
+
+            <!-- Far-right side bay mullion -->
+            <polygon points="1138,0 1160,0 1196,700 1172,700" fill="url(#mullionRight)" opacity="0.96"/>
+            <line x1="1138" y1="0" x2="1172" y2="700" stroke="#64748b" stroke-width="0.9" opacity="0.38"/>
+
+            <!-- Overhead acoustic ceiling grid strip -->
+            <rect x="0" y="0" width="1200" height="20" fill="url(#cabCeiling)" opacity="0.97"/>
+            <g stroke="#334155" stroke-width="0.8" opacity="0.45">
+              <line x1="0" y1="10" x2="1200" y2="10"/>
+              <line x1="120" y1="0" x2="100" y2="20"/>
+              <line x1="280" y1="0" x2="270" y2="20"/>
+              <line x1="440" y1="0" x2="435" y2="20"/>
+              <line x1="600" y1="0" x2="600" y2="20"/>
+              <line x1="760" y1="0" x2="765" y2="20"/>
+              <line x1="920" y1="0" x2="930" y2="20"/>
+              <line x1="1080" y1="0" x2="1100" y2="20"/>
+            </g>
+            <line x1="0" y1="20" x2="1200" y2="20" stroke="#475569" stroke-width="1.5" opacity="0.85"/>
+
+            <!-- Bottom ATC workstation console silhouette (slim center so view stays wide open!) -->
+            <!-- Main sill & angled console lip -->
+            <path d="M 0,636 L 196,650 L 360,670 L 840,670 L 1018,650 L 1200,634 L 1200,700 L 0,700 Z" fill="url(#consoleBody)" opacity="0.96"/>
+            <path d="M 0,636 L 196,650 L 360,670 L 840,670 L 1018,650 L 1200,634" fill="none" stroke="#475569" stroke-width="1.6" opacity="0.82"/>
+
+            <!-- Bottom-left miniature SMR / Weather Monitor bezel edge -->
+            <g opacity="0.9">
+              <polygon points="18,645 142,654 136,698 12,698" fill="#0f172a" stroke="#334155" stroke-width="1.2"/>
+              <polygon points="24,650 135,658 130,693 19,693" fill="url(#smrScreen)"/>
+              <line x1="34" y1="674" x2="122" y2="679" stroke="#22c55e" stroke-width="1.1" opacity="0.55"/>
+              <line x1="38" y1="683" x2="116" y2="686" stroke="#38bdf8" stroke-width="0.9" opacity="0.45"/>
+              <circle cx="88" cy="677" r="1.8" fill="#fbbf24" opacity="0.85"/>
+              <circle cx="58" cy="667" r="1.4" fill="#38bdf8" opacity="0.7"/>
+            </g>
+
+            <!-- Subtle flight-strip aluminum rail across lower center -->
+            <line x1="378" y1="680" x2="822" y2="680" stroke="#334155" stroke-width="2" opacity="0.8"/>
+            <line x1="378" y1="688" x2="822" y2="688" stroke="#1e293b" stroke-width="1.5" opacity="0.9"/>
+            <rect x="430" y="676" width="52" height="5" rx="1" fill="#0ea5e9" opacity="0.32"/>
+            <rect x="492" y="676" width="44" height="5" rx="1" fill="#fbbf24" opacity="0.30"/>
+            <rect x="708" y="676" width="48" height="5" rx="1" fill="#22c55e" opacity="0.30"/>
+
+            <!-- Bottom-right miniature touchscreen lights/VHF control panel edge (like Photo 2!) -->
+            <g opacity="0.92">
+              <polygon points="1030,656 1178,644 1184,698 1024,698" fill="#0b1120" stroke="#334155" stroke-width="1.2"/>
+              <g opacity="0.72">
+                <rect x="1044" y="666" width="14" height="7" rx="1.5" fill="#22c55e"/>
+                <rect x="1064" y="664" width="14" height="7" rx="1.5" fill="#22c55e"/>
+                <rect x="1084" y="662" width="14" height="7" rx="1.5" fill="#38bdf8"/>
+                <rect x="1104" y="660" width="14" height="7" rx="1.5" fill="#f59e0b"/>
+                <rect x="1124" y="658" width="14" height="7" rx="1.5" fill="#334155"/>
+                <rect x="1144" y="656" width="14" height="7" rx="1.5" fill="#ef4444" opacity="0.75"/>
+                <rect x="1044" y="679" width="14" height="7" rx="1.5" fill="#1e293b"/>
+                <rect x="1064" y="677" width="14" height="7" rx="1.5" fill="#22c55e" opacity="0.8"/>
+                <rect x="1084" y="675" width="14" height="7" rx="1.5" fill="#22c55e" opacity="0.65"/>
+                <rect x="1104" y="673" width="14" height="7" rx="1.5" fill="#334155"/>
+                <rect x="1124" y="671" width="14" height="7" rx="1.5" fill="#0ea5e9" opacity="0.7"/>
+                <rect x="1144" y="669" width="14" height="7" rx="1.5" fill="#334155"/>
+              </g>
+            </g>
+
+            <!-- Slim gooseneck desk mic silhouette peeking up on the far right (Photo 2!) -->
+            <path d="M 1004,698 Q 1002,650 982,616 Q 974,602 968,596" fill="none" stroke="#1e293b" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M 1004,698 Q 1002,650 982,616 Q 974,602 968,596" fill="none" stroke="#475569" stroke-width="0.9" stroke-linecap="round" opacity="0.6"/>
+            <ellipse cx="965" cy="591" rx="6.5" ry="9" transform="rotate(-24 965 591)" fill="#0b0f19" stroke="#334155" stroke-width="1"/>
           </svg>
 
           <div id="tower3d-overlay" class="hidden">
