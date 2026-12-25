@@ -829,6 +829,8 @@ window.VVTS = window.VVTS || {};
             f.waitingInQueue = true;
             f._blockedBy = blocker.id;
             f.speedKt = 0;
+            const legHold = blocker.state === 'HOLD_RWY' || blocker.state === 'HOLD_CROSS' || blocker.holdManual;
+            f._waitSec = legHold ? 0 : ((f._waitSec || 0) + dt);
             if (f.state === 'TAXI_OUT' && f.holdTargetNode) {
               const hn = data.NODES[f.holdTargetNode];
               if (hn && Math.hypot(f.x - hn.x, f.y - hn.y) < 88 && (blocker.state === 'HOLD_RWY' || blocker.waitingInQueue)) {
@@ -838,6 +840,7 @@ window.VVTS = window.VVTS || {};
           } else {
             f.waitingInQueue = false;
             f._blockedBy = null;
+            f._waitSec = 0;
             const inApron = f.y > 420;
             const basePxPerSec = f.state === 'PUSHBACK' ? 3.0
               : (f.state === 'CROSSING' ? 9.5
@@ -1151,7 +1154,14 @@ window.VVTS = window.VVTS || {};
           if (mutualOrCycle && hasHigherYieldPriority(f, o)) {
             continue;
           }
-          // 2. Proactive yield: if two moving aircraft converge at a junction, let the right-of-way winner proceed smoothly
+          // 2. Anti-gridlock safeguard: if stuck > 4.5s behind a non-ATC-held traffic jam, let the priority aircraft clear it
+          if ((f._waitSec || 0) > 4.5 && hasHigherYieldPriority(f, o) && !isSingleFileQueue) {
+            continue;
+          }
+          if ((f._waitSec || 0) > 8.0 && o.state !== 'HOLD_RWY' && o.state !== 'HOLD_CROSS' && !o.holdManual && !o.waitingInQueue) {
+            continue;
+          }
+          // 3. Proactive yield: if two moving aircraft converge at a junction, let the right-of-way winner proceed smoothly
           if (o.state === 'TAXI_OUT' && f.state === 'TAXI_OUT' && sameHeadingDot < 0.35 && hasHigherYieldPriority(f, o) && d > myHalf + acHalfLengthPx(o) - 4) {
             const oHeadingTowardUs = oDirX * (-dx / d) + oDirY * (-dy / d);
             if (oHeadingTowardUs < 0.4) continue;
@@ -1179,7 +1189,8 @@ window.VVTS = window.VVTS || {};
     }
     else if (f.state === 'PUSHED') {
       const taxiQueueCount = flights.filter(o => o.state === 'TAXI_OUT' || o.state === 'HOLD_RWY').length;
-      if (taxiQueueCount < 3) acted = executeCommand({ type: 'TAXI', flightId: f.id }, true);
+      const blockingOthers = flights.some(o => o.id !== f.id && o._blockedBy === f.id);
+      if (taxiQueueCount < 6 || blockingOthers) acted = executeCommand({ type: 'TAXI', flightId: f.id }, true);
     }
     else if (f.state === 'HOLD_CROSS') {
       if (!isRunwayOccupied('07R/25L', f.id, { crossingX: f.x })) acted = executeCommand({ type: 'CROSS_RWY', flightId: f.id }, true);
