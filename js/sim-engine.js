@@ -201,17 +201,51 @@ window.VVTS = window.VVTS || {};
     }
     const freeGates = gatePool.filter(g => !usedGates.has(g));
     const gate = (freeGates.length ? freeGates : gatePool)[Math.floor(Math.random() * (freeGates.length ? freeGates.length : gatePool.length))];
-    const term = data.NODES[gate].terminal;
+    const gateNode = data.NODES[gate];
+    const term = gateNode.terminal;
+    const isCodeCOnly = gateNode.code === 'C';
 
-    // Match authentic airline category to terminal!
-    const wantCat = term === 'CARGO' ? 'CARGO' : (term === 'T2' ? 'INTL' : 'DOM');
-    const airlinePool = Object.entries(data.AIRLINES).filter(([, info]) => info.cat === wantCat);
-    const [alCode, alInfo] = airlinePool[Math.floor(Math.random() * airlinePool.length)];
+    // Match authentic VVTS terminal assignment rules:
+    // - T1: Domestic Vietjet Air (VJC) ONLY
+    // - T2: ALL International flights (foreign INTL airlines + Vietnamese carriers on international routes)
+    // - T3: Domestic flights of ALL other Vietnamese carriers EXCEPT Vietjet (HVN, BAV, VAG, PIC, VSV, SPA)
+    // - CARGO: Dedicated freighter airlines
+    // - VAECO: Maintenance hangar (Vietnamese Code C fleet)
+    let alCode, alInfo, isIntlRoute;
+    if (term === 'CARGO') {
+      const pool = Object.entries(data.AIRLINES).filter(([, info]) => info.cat === 'CARGO');
+      [alCode, alInfo] = pool[Math.floor(Math.random() * pool.length)];
+      isIntlRoute = true;
+    } else if (term === 'T1') {
+      alCode = 'VJC';
+      alInfo = data.AIRLINES.VJC;
+      isIntlRoute = false;
+    } else if (term === 'T3') {
+      const pool = Object.entries(data.AIRLINES).filter(([code, info]) => info.cat === 'DOM' && code !== 'VJC');
+      [alCode, alInfo] = pool[Math.floor(Math.random() * pool.length)];
+      isIntlRoute = false;
+    } else if (term === 'T2') {
+      isIntlRoute = true;
+      // ~28% Vietnamese carriers operating international routes (HVN, VJC, BAV, VAG, PIC), ~72% foreign carriers
+      if (Math.random() < 0.28) {
+        const vnIntlCodes = ['HVN', 'HVN', 'VJC', 'VJC', 'BAV', 'VAG', 'PIC'].filter(c => data.AIRLINES[c]);
+        alCode = vnIntlCodes[Math.floor(Math.random() * vnIntlCodes.length)];
+        alInfo = data.AIRLINES[alCode];
+      } else {
+        const pool = Object.entries(data.AIRLINES).filter(([, info]) => info.cat === 'INTL');
+        [alCode, alInfo] = pool[Math.floor(Math.random() * pool.length)];
+      }
+    } else {
+      // VAECO maintenance apron (Vietnamese Code C aircraft)
+      const pool = Object.entries(data.AIRLINES).filter(([, info]) => info.cat === 'DOM');
+      [alCode, alInfo] = pool[Math.floor(Math.random() * pool.length)];
+      isIntlRoute = false;
+    }
 
     // Generate unique realistic flight number
     let cs = '';
     for (let attempt = 0; attempt < 25; attempt++) {
-      const num = wantCat === 'CARGO'
+      const num = term === 'CARGO'
         ? (500 + Math.floor(Math.random() * 5400))
         : (100 + Math.floor(Math.random() * 899));
       const candidate = `${alCode}${num}`;
@@ -219,21 +253,28 @@ window.VVTS = window.VVTS || {};
     }
     if (!cs) cs = `${alCode}${Math.floor(1000 + Math.random() * 8999)}`;
 
-    const acList = alInfo.ac || ['A321'];
+    let acList = (alInfo.ac || ['A321']).slice();
+    if (isCodeCOnly) {
+      const narrow = acList.filter(a => getWtcForAc(a) !== 'H' && getWtcForAc(a) !== 'J');
+      if (narrow.length) acList = narrow;
+    }
     let ac = acList[Math.floor(Math.random() * acList.length)];
-    if (opts.onlyCargoOrHeavy && getWtcForAc(ac) === 'M') {
-      ac = ['B789', 'A359', 'B77W', 'B748', 'B77F'][Math.floor(Math.random() * 5)];
+    if (opts.onlyCargoOrHeavy && !isCodeCOnly && getWtcForAc(ac) === 'M') {
+      const heavyInFleet = acList.filter(a => getWtcForAc(a) === 'H');
+      ac = heavyInFleet.length
+        ? heavyInFleet[Math.floor(Math.random() * heavyInFleet.length)]
+        : (term === 'CARGO' ? 'B77F' : ac);
     }
     const wtc = getWtcForAc(ac);
 
     const domDests = data.DESTINATIONS.filter(d => d.icao.startsWith('VV'));
     const intlDests = data.DESTINATIONS.filter(d => !d.icao.startsWith('VV'));
-    const destPool = wantCat === 'DOM' ? domDests : intlDests;
+    const destPool = isIntlRoute ? intlDests : domDests;
     const dest = destPool[Math.floor(Math.random() * destPool.length)];
 
     const domOrigs = data.ORIGINS.filter(o => o.icao.startsWith('VV'));
     const intlOrigs = data.ORIGINS.filter(o => !o.icao.startsWith('VV'));
-    const origPool = wantCat === 'DOM' ? domOrigs : intlOrigs;
+    const origPool = isIntlRoute ? intlOrigs : domOrigs;
     const orig = origPool[Math.floor(Math.random() * origPool.length)];
 
     const f = createFlight({

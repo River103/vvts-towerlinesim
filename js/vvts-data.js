@@ -734,7 +734,7 @@ window.VVTS = window.VVTS || {};
       flights: [
         { cs: 'HVN244', ac: 'A321', wtc: 'M', kind: 'DEP', gate: '75', dest: 'VVNB', destName: 'Hanoi', sid: 'TANSON1A', alt: 5000 },
         { cs: 'SIA186', ac: 'B789', wtc: 'H', kind: 'ARR', gate: '18', orig: 'WSSS', origName: 'Singapore', star: 'LOKIT1A' },
-        { cs: 'VJC120', ac: 'A321', wtc: 'M', kind: 'DEP', gate: '79', dest: 'VVDN', destName: 'Da Nang', sid: 'ANLOC1B', alt: 5000 }
+        { cs: 'VJC120', ac: 'A321', wtc: 'M', kind: 'DEP', gate: '29', dest: 'VVDN', destName: 'Da Nang', sid: 'ANLOC1B', alt: 5000 }
       ]
     },
     mixed: {
@@ -754,10 +754,10 @@ window.VVTS = window.VVTS || {};
       spawnIntervalSec: 22,
       flights: [
         { cs: 'HVN214', ac: 'A359', wtc: 'H', kind: 'DEP', gate: '73', dest: 'VVNB', destName: 'Hanoi', sid: 'TANSON1A', alt: 5000 },
-        { cs: 'VJC132', ac: 'A321', wtc: 'M', kind: 'ARR', gate: '71', orig: 'VVDN', origName: 'Da Nang', star: 'DALAT1C' },
+        { cs: 'VJC132', ac: 'A321', wtc: 'M', kind: 'ARR', gate: '25', orig: 'VVDN', origName: 'Da Nang', star: 'DALAT1C' },
         { cs: 'EVA396', ac: 'B77W', wtc: 'H', kind: 'ARR', gate: '20', orig: 'RCTP', origName: 'Taipei', star: 'BAVAS2B' },
         { cs: 'CPA766', ac: 'A333', wtc: 'H', kind: 'DEP', gate: '15', dest: 'VHHH', destName: 'Hong Kong', sid: 'ANLOC1B', alt: 6000 },
-        { cs: 'VAG702', ac: 'A321', wtc: 'M', kind: 'DEP', gate: '33', dest: 'VVPQ', destName: 'Phu Quoc', sid: 'PHAN1C', alt: 4000 },
+        { cs: 'VAG702', ac: 'A321', wtc: 'M', kind: 'DEP', gate: '71', dest: 'VVPQ', destName: 'Phu Quoc', sid: 'PHAN1C', alt: 4000 },
         { cs: 'ANA892', ac: 'B788', wtc: 'H', kind: 'DEP', gate: '18', dest: 'RJTT', destName: 'Tokyo Haneda', sid: 'TRASO1B', alt: 6000 },
         { cs: 'HVN250', ac: 'B789', wtc: 'H', kind: 'ARR', gate: '75', orig: 'VVNB', origName: 'Hanoi', star: 'BAVAS2B' }
       ]
