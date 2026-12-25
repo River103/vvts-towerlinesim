@@ -67,8 +67,12 @@ window.VVTS = window.VVTS || {};
   let sunLight = null;
   let hemiLight = null;
   let ambientLight = null;
+  let skyDome = null;
   let skyMat = null;
+  let starsPoints = null;
   let cloudsGroup = null;
+  let cloudTex = null;
+  let cloudMats = [];
   let windsockMesh = null;
   let rabbitMeshes = [];
   let nightLightGroups = [];
@@ -356,6 +360,55 @@ window.VVTS = window.VVTS || {};
     return new THREE.CanvasTexture(c);
   }
 
+  function createCloudSpriteTexture() {
+    const W = 512, H = 256;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+
+    // Build a soft organic multi-puff cumulus cloud with subtle sunlit top & cool shadowed base
+    const puffs = [
+      { x: 145, y: 150, rx: 92, ry: 52, a: 0.72 },
+      { x: 215, y: 118, rx: 105, ry: 66, a: 0.88 },
+      { x: 295, y: 128, rx: 98, ry: 62, a: 0.84 },
+      { x: 365, y: 156, rx: 86, ry: 48, a: 0.68 },
+      { x: 252, y: 158, rx: 145, ry: 52, a: 0.78 },
+      { x: 185, y: 162, rx: 95, ry: 42, a: 0.62 },
+      { x: 325, y: 162, rx: 95, ry: 42, a: 0.62 }
+    ];
+    puffs.forEach(p => {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(1, p.ry / p.rx);
+      const g = ctx.createRadialGradient(0, -p.rx * 0.22, p.rx * 0.08, 0, 0, p.rx);
+      g.addColorStop(0.0, `rgba(255,255,255,${p.a})`);
+      g.addColorStop(0.45, `rgba(242,246,252,${p.a * 0.72})`);
+      g.addColorStop(0.75, `rgba(206,216,230,${p.a * 0.30})`);
+      g.addColorStop(1.0, 'rgba(200,212,226,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // Soft flat base shading so cumulus reads with realistic volume from below
+    const baseShade = ctx.createLinearGradient(0, 125, 0, 220);
+    baseShade.addColorStop(0, 'rgba(130,148,175,0)');
+    baseShade.addColorStop(0.65, 'rgba(115,134,162,0.22)');
+    baseShade.addColorStop(1, 'rgba(115,134,162,0)');
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = baseShade;
+    ctx.fillRect(0, 120, W, 100);
+    ctx.globalCompositeOperation = 'source-over';
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
   function createLandingConeTexture() {
     const c = document.createElement('canvas');
     c.width = 64; c.height = 128;
@@ -391,13 +444,15 @@ window.VVTS = window.VVTS || {};
     renderer.toneMappingExposure = 1.08;
     renderer.outputEncoding = THREE.sRGBEncoding;
 
-    // Scene & Fog
+    // Scene & Fog (subtle distance haze so airfield stays crisp and high-contrast)
     scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0xc4dff5, 0.00052);
+    scene.background = new THREE.Color(0xc7dff2);
+    scene.fog = new THREE.FogExp2(0xc7dff2, 0.00020);
 
-    // Camera inside TWR/ABN
-    camera = new THREE.PerspectiveCamera(cam.fov, 16 / 9, 4, 8500);
+    // Camera inside TWR/ABN — far plane 24000 prevents sky dome clipping at ANY position!
+    camera = new THREE.PerspectiveCamera(cam.fov, 16 / 9, 2, 24000);
     camera.position.set(TOWER_POS.x, TOWER_POS.y, TOWER_POS.z);
+    renderer.setClearColor(0xc7dff2, 1);
 
     // Shared Sprite textures
     spriteGlowTex = createGlowSpriteTexture();
@@ -456,58 +511,138 @@ window.VVTS = window.VVTS || {};
   }
 
   function buildSkyAndLights() {
-    // Atmospheric Scattering Sky Dome Shader
-    const skyGeo = new THREE.SphereGeometry(6200, 32, 20);
+    // Atmospheric Scattering Sky Dome (always centered on camera.position so NEVER clipped!)
+    const skyGeo = new THREE.SphereGeometry(9500, 48, 28);
     skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
+      fog: false,
       uniforms: {
         topColor:    { value: new THREE.Color(0x0c4a6e) },
+        midColor:    { value: new THREE.Color(0x5fa8d8) },
         bottomColor: { value: new THREE.Color(0xdbeafe) },
         sunDir:      { value: new THREE.Vector3(0.45, 0.42, -0.78).normalize() },
         sunColor:    { value: new THREE.Color(0xfff7ed) },
-        sunGlow:     { value: 0.45 }
+        sunGlow:     { value: 0.48 },
+        cirrusAmt:   { value: 0.22 },
+        uTime:       { value: 0.0 }
       },
       vertexShader: `
-        varying vec3 vWorldPos;
+        varying vec3 vDir;
         void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: `
         uniform vec3 topColor;
+        uniform vec3 midColor;
         uniform vec3 bottomColor;
         uniform vec3 sunDir;
         uniform vec3 sunColor;
         uniform float sunGlow;
-        varying vec3 vWorldPos;
+        uniform float cirrusAmt;
+        uniform float uTime;
+        varying vec3 vDir;
+
+        float hash2(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float noise2(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
+            mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+
         void main() {
-          vec3 dir = normalize(vWorldPos);
+          vec3 dir = normalize(vDir);
           float h = clamp(dir.y, 0.0, 1.0);
-          vec3 col = mix(bottomColor, topColor, pow(h, 0.55));
+
+          // 3-stop tropical atmospheric gradient with soft horizon scattering band
+          vec3 col = mix(bottomColor, midColor, smoothstep(0.0, 0.24, h));
+          col = mix(col, topColor, smoothstep(0.18, 0.85, h));
+          float hazeBand = exp(-abs(dir.y) * 14.0) * 0.22;
+          col = mix(col, bottomColor * 1.05, hazeBand);
+
+          // Subtle high-altitude wispy cirrus streaks
+          if (dir.y > 0.03 && cirrusAmt > 0.01) {
+            vec2 uv = dir.xz / (dir.y + 0.16) * 2.2 + vec2(uTime * 0.004, 0.0);
+            float n = noise2(uv) * 0.6 + noise2(uv * 2.7 + 3.1) * 0.4;
+            float wisp = smoothstep(0.56, 0.88, n) * smoothstep(0.03, 0.22, dir.y) * smoothstep(0.95, 0.35, dir.y);
+            vec3 cCol = mix(vec3(1.0), sunColor, sunGlow * 0.55);
+            col = mix(col, cCol, wisp * cirrusAmt);
+          }
+
+          // Mie solar halo + crisp sun disc
           float sunDot = max(dot(dir, sunDir), 0.0);
-          col += sunColor * (pow(sunDot, 10.0) * sunGlow * 0.45 + pow(sunDot, 140.0) * sunGlow * 1.4);
+          col += sunColor * (
+            pow(sunDot, 7.0)   * sunGlow * 0.26 +
+            pow(sunDot, 48.0)  * sunGlow * 0.42 +
+            smoothstep(0.9985, 0.9996, sunDot) * sunGlow * 1.65
+          );
+
+          // Below-horizon soft blend matches fog so no sharp seam ever appears
+          if (dir.y < 0.0) {
+            col = mix(bottomColor, bottomColor * 0.72, clamp(-dir.y * 4.0, 0.0, 1.0));
+          }
           gl_FragColor = vec4(col, 1.0);
         }
       `
     });
-    scene.add(new THREE.Mesh(skyGeo, skyMat));
+    skyDome = new THREE.Mesh(skyGeo, skyMat);
+    skyDome.frustumCulled = false;
+    skyDome.renderOrder = -100;
+    scene.add(skyDome);
 
-    // Soft drifting cumulus clouds
+    // Subtle Starfield (visible only at night)
+    const starCount = 420;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(0.12 + Math.random() * 0.88);
+      const r = 8200;
+      starPos[i * 3]     = r * Math.sin(ph) * Math.cos(th);
+      starPos[i * 3 + 1] = r * Math.cos(ph);
+      starPos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    }
+    const sGeo = new THREE.BufferGeometry();
+    sGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    const sMat = new THREE.PointsMaterial({ color: 0xe2e8f0, size: 18, sizeAttenuation: false, transparent: true, opacity: 0.78, fog: false, depthWrite: false });
+    starsPoints = new THREE.Points(sGeo, sMat);
+    starsPoints.frustumCulled = false;
+    starsPoints.visible = false;
+    scene.add(starsPoints);
+
+    // Soft volumetric Sprite cumulus clouds (no hard polygon edges!)
+    cloudTex = createCloudSpriteTexture();
     cloudsGroup = new THREE.Group();
-    const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.62 });
-    for (let i = 0; i < 24; i++) {
-      const cl = new THREE.Group();
-      for (let p = 0; p < 3; p++) {
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(48 + Math.random() * 55, 8, 6), cloudMat);
-        puff.scale.set(2.2, 0.42, 1.3);
-        puff.position.set((p - 1) * 65, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 35);
-        cl.add(puff);
-      }
-      cl.position.set(Math.random() * 3600 - 1000, 320 + Math.random() * 160, Math.random() * 2400 - 1500);
-      cloudsGroup.add(cl);
+    cloudMats = [];
+    for (let i = 0; i < 28; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: cloudTex,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.52 + Math.random() * 0.24,
+        depthWrite: false,
+        fog: true
+      });
+      cloudMats.push(mat);
+      const sp = new THREE.Sprite(mat);
+      const w = 480 + Math.random() * 540;
+      sp.scale.set(w, w * (0.38 + Math.random() * 0.14), 1);
+      const ang = (i / 28) * Math.PI * 2 + (Math.random() - 0.5) * 0.22;
+      const dist = 1600 + Math.random() * 3400;
+      sp.position.set(
+        TOWER_POS.x + Math.cos(ang) * dist,
+        290 + Math.random() * 380,
+        TOWER_POS.z + Math.sin(ang) * dist
+      );
+      cloudsGroup.add(sp);
     }
     scene.add(cloudsGroup);
 
@@ -551,7 +686,7 @@ window.VVTS = window.VVTS || {};
   function buildGroundAndAprons() {
     const grassTex = createGrassTextures();
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(9600, 9600),
+      new THREE.PlaneGeometry(16000, 16000),
       new THREE.MeshStandardMaterial({
         map: grassTex.map,
         roughnessMap: grassTex.roughnessMap,
@@ -1263,48 +1398,63 @@ window.VVTS = window.VVTS || {};
     timeOfDay = tod;
     if (!scene || !skyMat) return;
     if (tod === 'night') {
-      skyMat.uniforms.topColor.value.setHex(0x020617);
-      skyMat.uniforms.bottomColor.value.setHex(0x1f2338); // HCMC subtle warm urban skyglow
+      skyMat.uniforms.topColor.value.setHex(0x020817);
+      skyMat.uniforms.midColor.value.setHex(0x0c1730);
+      skyMat.uniforms.bottomColor.value.setHex(0x23263d); // HCMC subtle warm urban skyglow
       skyMat.uniforms.sunGlow.value = 0.0;
-      scene.fog.color.setHex(0x0b1020);
-      scene.fog.density = 0.00058;
-      sunLight.color.setHex(0x93c5fd); sunLight.intensity = 0.28;
-      hemiLight.color.setHex(0x1e293b); hemiLight.groundColor.setHex(0x0f172a); hemiLight.intensity = 0.38;
+      skyMat.uniforms.cirrusAmt.value = 0.06;
+      if (starsPoints) starsPoints.visible = true;
+      scene.background.setHex(0x0b1020);
+      renderer.setClearColor(0x0b1020, 1);
+      scene.fog.color.setHex(0x0e1528);
+      scene.fog.density = 0.00028;
+      sunLight.color.setHex(0x93c5fd); sunLight.intensity = 0.30;
+      hemiLight.color.setHex(0x1e293b); hemiLight.groundColor.setHex(0x0f172a); hemiLight.intensity = 0.40;
       ambientLight.intensity = 0.28;
-      if (cityWindowMat) cityWindowMat.emissiveIntensity = 1.25;
+      if (cityWindowMat) cityWindowMat.emissiveIntensity = 1.35;
       nightLightGroups.forEach(g => g.visible = true);
       apronGlowMeshes.forEach(m => m.visible = true);
-      if (bloomPass) bloomPass.strength = 0.48;
-      renderer.toneMappingExposure = 1.15;
+      if (bloomPass) bloomPass.strength = 0.45;
+      renderer.toneMappingExposure = 1.16;
     } else if (tod === 'sunset') {
-      skyMat.uniforms.topColor.value.setHex(0x1e3a5f);
-      skyMat.uniforms.bottomColor.value.setHex(0xfb923c);
-      skyMat.uniforms.sunDir.value.set(-0.78, 0.14, -0.60).normalize();
-      skyMat.uniforms.sunColor.value.setHex(0xfde68a);
-      skyMat.uniforms.sunGlow.value = 0.95;
-      scene.fog.color.setHex(0xc28a6b);
-      scene.fog.density = 0.00062;
-      sunLight.color.setHex(0xfdba74); sunLight.intensity = 1.65;
-      sunLight.position.set(-1000, 180, -680);
-      hemiLight.color.setHex(0xfecaca); hemiLight.groundColor.setHex(0x3b2f2f); hemiLight.intensity = 0.55;
+      skyMat.uniforms.topColor.value.setHex(0x1d3557);
+      skyMat.uniforms.midColor.value.setHex(0x8e5d7a);
+      skyMat.uniforms.bottomColor.value.setHex(0xf4a261);
+      skyMat.uniforms.sunDir.value.set(-0.78, 0.13, -0.60).normalize();
+      skyMat.uniforms.sunColor.value.setHex(0xffe19c);
+      skyMat.uniforms.sunGlow.value = 0.88;
+      skyMat.uniforms.cirrusAmt.value = 0.30;
+      if (starsPoints) starsPoints.visible = false;
+      scene.background.setHex(0xd49c79);
+      renderer.setClearColor(0xd49c79, 1);
+      scene.fog.color.setHex(0xc89578);
+      scene.fog.density = 0.00024;
+      sunLight.color.setHex(0xfdba74); sunLight.intensity = 1.75;
+      sunLight.position.set(-1000, 185, -680);
+      hemiLight.color.setHex(0xffd7ba); hemiLight.groundColor.setHex(0x3a3230); hemiLight.intensity = 0.58;
       ambientLight.intensity = 0.26;
-      if (cityWindowMat) cityWindowMat.emissiveIntensity = 0.45;
+      if (cityWindowMat) cityWindowMat.emissiveIntensity = 0.55;
       nightLightGroups.forEach(g => g.visible = true);
       apronGlowMeshes.forEach(m => m.visible = true);
-      if (bloomPass) bloomPass.strength = 0.24;
-      renderer.toneMappingExposure = 1.05;
+      if (bloomPass) bloomPass.strength = 0.20;
+      renderer.toneMappingExposure = 1.06;
     } else {
       skyMat.uniforms.topColor.value.setHex(0x0369a1);
-      skyMat.uniforms.bottomColor.value.setHex(0xdbeafe);
-      skyMat.uniforms.sunDir.value.set(0.45, 0.46, -0.76).normalize();
+      skyMat.uniforms.midColor.value.setHex(0x4ea3d8);
+      skyMat.uniforms.bottomColor.value.setHex(0xd6ebfa);
+      skyMat.uniforms.sunDir.value.set(0.45, 0.44, -0.77).normalize();
       skyMat.uniforms.sunColor.value.setHex(0xfffbeb);
-      skyMat.uniforms.sunGlow.value = 0.42;
+      skyMat.uniforms.sunGlow.value = 0.48;
+      skyMat.uniforms.cirrusAmt.value = 0.22;
+      if (starsPoints) starsPoints.visible = false;
+      scene.background.setHex(0xc7dff2);
+      renderer.setClearColor(0xc7dff2, 1);
       scene.fog.color.setHex(0xc7dff2);
-      scene.fog.density = 0.00046;
-      sunLight.color.setHex(0xfffbeb); sunLight.intensity = 1.48;
+      scene.fog.density = 0.00020;
+      sunLight.color.setHex(0xfffbeb); sunLight.intensity = 1.58;
       sunLight.position.set(950, 720, -680);
-      hemiLight.color.setHex(0xbfe3ff); hemiLight.groundColor.setHex(0x3b4d38); hemiLight.intensity = 0.68;
-      ambientLight.intensity = 0.34;
+      hemiLight.color.setHex(0xbfe3ff); hemiLight.groundColor.setHex(0x3b4d38); hemiLight.intensity = 0.66;
+      ambientLight.intensity = 0.30;
       if (cityWindowMat) cityWindowMat.emissiveIntensity = 0.0;
       nightLightGroups.forEach(g => g.visible = false);
       apronGlowMeshes.forEach(m => m.visible = false);
@@ -1378,17 +1528,23 @@ window.VVTS = window.VVTS || {};
     const isWet = weatherCond === 'rain' || weatherCond === 'storm';
     const isCloudy = weatherCond === 'cloudy' || isWet;
     if (rainPoints) rainPoints.visible = isWet;
-    cloudsGroup.children.forEach(cl => {
-      cl.children.forEach(puff => {
-        if (puff.material) {
-          puff.material.color.setHex(weatherCond === 'storm' ? 0x334155 : (isWet ? 0x64748b : (isCloudy ? 0x94a3b8 : 0xffffff)));
-          puff.material.opacity = isWet ? 0.85 : (isCloudy ? 0.78 : 0.62);
-        }
-      });
+
+    const baseTint = weatherCond === 'storm' ? 0x334155
+                   : (isWet ? 0x64748b
+                   : (isCloudy ? 0x94a3b8
+                   : (timeOfDay === 'night' ? 0x1e293b
+                   : (timeOfDay === 'sunset' ? 0xf6b692 : 0xffffff))));
+    const baseOpacity = isWet ? 0.80 : (isCloudy ? 0.72 : (timeOfDay === 'night' ? 0.24 : 0.62));
+    cloudMats.forEach(mat => {
+      mat.color.setHex(baseTint);
+      mat.opacity = baseOpacity;
     });
+    if (skyMat) {
+      skyMat.uniforms.cirrusAmt.value = isWet ? 0.08 : (timeOfDay === 'night' ? 0.06 : (timeOfDay === 'sunset' ? 0.30 : 0.22));
+    }
     if (isWet) {
-      scene.fog.density = weatherCond === 'storm' ? 0.00095 : 0.00078;
-      if (sunLight && timeOfDay === 'day') sunLight.intensity = 0.75;
+      scene.fog.density = weatherCond === 'storm' ? 0.00068 : 0.00048;
+      if (sunLight && timeOfDay === 'day') sunLight.intensity = 0.82;
     }
   }
 
@@ -1622,8 +1778,13 @@ window.VVTS = window.VVTS || {};
       camera.rotation.z = 0;
     }
 
+    // Keep sky dome & starfield centered on camera so far-plane clipping NEVER happens
+    if (skyDome) skyDome.position.copy(camera.position);
+    if (starsPoints) starsPoints.position.copy(camera.position);
+    if (skyMat && skyMat.uniforms.uTime) skyMat.uniforms.uTime.value = nowMs * 0.001;
+
     // Subtle environmental animations (clouds drift, windsock flutters, rain falls, rabbit strobes!)
-    if (cloudsGroup) cloudsGroup.position.x = Math.sin(nowMs * 0.000018) * 180;
+    if (cloudsGroup) cloudsGroup.position.x = Math.sin(nowMs * 0.000014) * 240;
     if (windsockMesh) windsockMesh.rotation.y = Math.sin(nowMs * 0.004) * 0.08;
     if (rainPoints && rainPoints.visible) {
       const rp = rainPoints.geometry.attributes.position;

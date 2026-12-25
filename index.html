@@ -24,7 +24,7 @@
   <script defer src="js/aircraftSpecs.js?v=53"></script>
   <script defer src="js/aircraftLiveries.js?v=54"></script>
   <script defer src="js/aircraftBuilder.js?v=53"></script>
-  <script defer src="js/renderer-3d.js?v=54"></script>
+  <script defer src="js/renderer-3d.js?v=55"></script>
   <script defer src="js/sim-engine.js?v=61"></script>
 </head>
 <body>
@@ -161,25 +161,56 @@
           <svg id="twr3d-cab-svg" class="hidden" viewBox="0 0 1200 700" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6;">
             <defs>
               <linearGradient id="cabGlass" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.07"/>
-                <stop offset="22%" stop-color="#ffffff" stop-opacity="0.0"/>
-                <stop offset="85%" stop-color="#0f172a" stop-opacity="0.0"/>
-                <stop offset="100%" stop-color="#0f172a" stop-opacity="0.28"/>
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.06"/>
+                <stop offset="16%" stop-color="#e0f2fe" stop-opacity="0.02"/>
+                <stop offset="30%" stop-color="#ffffff" stop-opacity="0.0"/>
+                <stop offset="86%" stop-color="#0b1220" stop-opacity="0.0"/>
+                <stop offset="100%" stop-color="#070b14" stop-opacity="0.34"/>
               </linearGradient>
               <linearGradient id="mullionGrad" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stop-color="#070b14"/>
-                <stop offset="48%" stop-color="#1e293b"/>
-                <stop offset="55%" stop-color="#334155"/>
-                <stop offset="100%" stop-color="#070b14"/>
+                <stop offset="0%" stop-color="#06090f"/>
+                <stop offset="22%" stop-color="#1e293b"/>
+                <stop offset="48%" stop-color="#334155"/>
+                <stop offset="68%" stop-color="#172033"/>
+                <stop offset="100%" stop-color="#05080e"/>
+              </linearGradient>
+              <linearGradient id="cabVisor" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#070b14" stop-opacity="0.96"/>
+                <stop offset="65%" stop-color="#0f172a" stop-opacity="0.72"/>
+                <stop offset="100%" stop-color="#0f172a" stop-opacity="0.0"/>
+              </linearGradient>
+              <linearGradient id="cabSill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#1e293b"/>
+                <stop offset="18%" stop-color="#0f172a"/>
+                <stop offset="100%" stop-color="#04070d"/>
+              </linearGradient>
+              <linearGradient id="glassGlint" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.055"/>
+                <stop offset="42%" stop-color="#ffffff" stop-opacity="0.0"/>
+                <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
               </linearGradient>
             </defs>
+            <!-- Subtle anti-glare cab glass tint & diagonal reflection -->
             <rect x="0" y="0" width="1200" height="700" fill="url(#cabGlass)"/>
-            <polygon points="158,0 174,0 142,700 124,700" fill="url(#mullionGrad)" opacity="0.96"/>
-            <polygon points="1026,0 1042,0 1076,700 1058,700" fill="url(#mullionGrad)" opacity="0.96"/>
-            <rect x="0" y="0" width="1200" height="10" fill="#070b14" opacity="0.94"/>
-            <rect x="0" y="10" width="1200" height="2" fill="#334155" opacity="0.8"/>
-            <rect x="0" y="680" width="1200" height="20" fill="#070b14" opacity="0.96"/>
-            <line x1="0" y1="680" x2="1200" y2="680" stroke="#475569" stroke-width="2"/>
+            <polygon points="180,0 410,0 245,700 135,700" fill="url(#glassGlint)"/>
+            <polygon points="780,0 970,0 1075,700 945,700" fill="url(#glassGlint)" opacity="0.65"/>
+            <!-- Beveled angled TWR cab steel mullions -->
+            <polygon points="164,0 179,0 144,700 128,700" fill="url(#mullionGrad)" opacity="0.94"/>
+            <line x1="179" y1="0" x2="144" y2="700" stroke="#64748b" stroke-width="0.9" opacity="0.45"/>
+            <polygon points="1021,0 1036,0 1072,700 1056,700" fill="url(#mullionGrad)" opacity="0.94"/>
+            <line x1="1021" y1="0" x2="1056" y2="700" stroke="#64748b" stroke-width="0.9" opacity="0.45"/>
+            <!-- Top angled glare visor & ceiling beam -->
+            <rect x="0" y="0" width="1200" height="9" fill="#06090f" opacity="0.95"/>
+            <rect x="0" y="9" width="1200" height="1.5" fill="#475569" opacity="0.72"/>
+            <rect x="0" y="10" width="1200" height="14" fill="url(#cabVisor)"/>
+            <!-- Lower console brow / cab window sill -->
+            <rect x="0" y="681" width="1200" height="19" fill="url(#cabSill)" opacity="0.96"/>
+            <line x1="0" y1="681" x2="1200" y2="681" stroke="#475569" stroke-width="1.5" opacity="0.85"/>
+            <line x1="145" y1="688" x2="1055" y2="688" stroke="#1e293b" stroke-width="1" opacity="0.9"/>
+            <!-- Subtle console trim indicators -->
+            <circle cx="176" cy="690" r="2" fill="#22c55e" opacity="0.55"/>
+            <circle cx="186" cy="690" r="2" fill="#38bdf8" opacity="0.45"/>
+            <circle cx="1024" cy="690" r="2" fill="#f59e0b" opacity="0.45"/>
           </svg>
 
           <div id="tower3d-overlay" class="hidden">
