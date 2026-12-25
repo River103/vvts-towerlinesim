@@ -820,13 +820,14 @@ window.VVTS = window.VVTS || {};
           const dirX = dist > 0.001 ? dx / dist : 0;
           const dirY = dist > 0.001 ? dy / dist : 0;
 
-          // Check if ANY other ground aircraft is ahead with WTC-aware spacing so tails never overlap
+          // Check if ANY other ground aircraft is ahead with WTC-aware spacing & right-of-way yield
           const blocker = (f.state === 'TAXI_OUT' || f.state === 'TAXI_IN' || f.state === 'LINEUP')
             ? findAircraftAhead(f, dirX, dirY)
             : null;
 
           if (blocker) {
             f.waitingInQueue = true;
+            f._blockedBy = blocker.id;
             f.speedKt = 0;
             if (f.state === 'TAXI_OUT' && f.holdTargetNode) {
               const hn = data.NODES[f.holdTargetNode];
@@ -836,6 +837,7 @@ window.VVTS = window.VVTS || {};
             }
           } else {
             f.waitingInQueue = false;
+            f._blockedBy = null;
             const inApron = f.y > 420;
             const basePxPerSec = f.state === 'PUSHBACK' ? 3.0
               : (f.state === 'CROSSING' ? 9.5
@@ -1077,6 +1079,40 @@ window.VVTS = window.VVTS || {};
     return 15;
   }
 
+  function taxiRightOfWayScore(f) {
+    // Higher score = goes FIRST when yielding at a merging / crossing / head-on junction
+    if (f.state === 'LINEUP' || f.state === 'CROSSING') return 50000;
+    if (f.state === 'TAXI_IN') return 40000; // Arrivals clearing runway corridor get priority
+    if (f.state === 'TAXI_OUT') {
+      // Closer to runway holding point proceeds first so queues drain cleanly from the front
+      const d = D();
+      const hn = f.holdTargetNode && d && d.NODES ? d.NODES[f.holdTargetNode] : null;
+      const dist = hn ? Math.hypot(f.x - hn.x, f.y - hn.y) : 999;
+      return 30000 - Math.min(20000, dist * 10);
+    }
+    return 10000;
+  }
+
+  function hasHigherYieldPriority(f, o) {
+    const sf = taxiRightOfWayScore(f);
+    const so = taxiRightOfWayScore(o);
+    if (Math.abs(sf - so) > 15) return sf > so;
+    return f.id < o.id; // strict deterministic tie-breaker (zero cycles possible!)
+  }
+
+  function isInBlockCycle(startFlight, nextId) {
+    const seen = new Set([startFlight.id]);
+    let curId = nextId;
+    for (let step = 0; step < 8 && curId; step++) {
+      if (curId === startFlight.id) return true;
+      if (seen.has(curId)) return false;
+      seen.add(curId);
+      const cur = flights.find(fl => fl.id === curId);
+      curId = (cur && cur.waitingInQueue && cur._blockedBy) ? cur._blockedBy : null;
+    }
+    return false;
+  }
+
   function findAircraftAhead(f, dirX, dirY) {
     const myHalf = acHalfLengthPx(f);
     for (const o of flights) {
@@ -1089,14 +1125,36 @@ window.VVTS = window.VVTS || {};
       const minSpacingPx = myHalf + acHalfLengthPx(o) + 22;
       if (d > 0.1 && d < minSpacingPx) {
         const dot = (dx / d) * dirX + (dy / d) * dirY;
-        // Forward lane cone (catches curved approach queues cleanly without blocking distant parallel taxiways)
+        // Forward cone: catches converging intersections & curved queues without blocking distant parallel lanes
         if (dot > 0.45 || (d < myHalf + acHalfLengthPx(o) + 8 && dot > 0.12)) {
-          // Only break true head-on deadlocks (when `o` is actually pointing BACK toward `f`),
-          // NEVER skip past an aircraft waiting nose-to-tail in front of us in a holding queue!
+          // NEVER drive through a stationary aircraft held by ATC or waiting at a runway holding bar
+          if (o.state === 'HOLD_RWY' || o.state === 'HOLD_CROSS' || o.holdManual) {
+            return o;
+          }
+
+          // Check whether this is a single-file nose-to-tail queue (both heading the same way)
           const oRad = (o.deg || 0) * Math.PI / 180;
-          const oFacingBackDot = Math.cos(oRad) * (-dx / d) + Math.sin(oRad) * (-dy / d);
-          if (o.waitingInQueue && oFacingBackDot > 0.35 && f.id < o.id && o.state !== 'HOLD_RWY' && o.state !== 'HOLD_CROSS') {
+          const oDirX = Math.cos(oRad);
+          const oDirY = Math.sin(oRad);
+          const sameHeadingDot = dirX * oDirX + dirY * oDirY;
+          const isSingleFileQueue = sameHeadingDot > 0.65 && dot > 0.55;
+
+          // In a true single-file queue, ALWAYS wait behind the aircraft ahead to keep safe spacing
+          if (isSingleFileQueue) {
+            return o;
+          }
+
+          // At crossing / converging / head-on junctions: apply right-of-way yield rule!
+          // 1. If `o` is also waiting in a mutual block or cycle with `f`, the higher-priority aircraft goes first
+          //    while the lower-priority aircraft holds cleanly back at safe distance!
+          const mutualOrCycle = (o._blockedBy === f.id) || (o.waitingInQueue && isInBlockCycle(f, o.id));
+          if (mutualOrCycle && hasHigherYieldPriority(f, o)) {
             continue;
+          }
+          // 2. Proactive yield: if two moving aircraft converge at a junction, let the right-of-way winner proceed smoothly
+          if (o.state === 'TAXI_OUT' && f.state === 'TAXI_OUT' && sameHeadingDot < 0.35 && hasHigherYieldPriority(f, o) && d > myHalf + acHalfLengthPx(o) - 4) {
+            const oHeadingTowardUs = oDirX * (-dx / d) + oDirY * (-dy / d);
+            if (oHeadingTowardUs < 0.4) continue;
           }
           return o;
         }
