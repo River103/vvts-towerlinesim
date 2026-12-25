@@ -36,24 +36,24 @@ window.VVTS = window.VVTS || {};
     targetTheta: 0.68, targetPhi: 0.22, targetRadius: 42
   };
 
-  // Camera state (Authentic eye-level inside VVTS TWR/ABN cab: x=1135, z=588, y=54)
-  const TOWER_POS = { x: 1135, y: 54, z: 588 };
+  // Camera state (Fixed clear TWR/ABN view clear of T1 roof & OLD TWR: x=1120, z=540, y=78)
+  const TOWER_POS = { x: 1120, y: 78, z: 540 };
   let cam = {
     x: TOWER_POS.x, y: TOWER_POS.y, z: TOWER_POS.z,
     targetX: TOWER_POS.x, targetY: TOWER_POS.y, targetZ: TOWER_POS.z,
-    yaw: -0.44,        // 0 = looking North (-Z), negative = West (-X), positive = East (+X)
-    pitch: -0.095,     // natural panoramic eye-level across aprons, both runways & skyline
-    fov: 55,
-    targetYaw: -0.44,
-    targetPitch: -0.095,
-    targetFov: 55
+    yaw: -0.22,        // 0 = looking North (-Z), slight West across midfield & both runways
+    pitch: -0.145,     // clean panoramic view across aprons, both runways & skyline
+    fov: 56,
+    targetYaw: -0.22,
+    targetPitch: -0.145,
+    targetFov: 56
   };
 
   const PRESETS = {
-    west:    { yaw: -1.06, pitch: -0.072, fov: 48, x: TOWER_POS.x, y: TOWER_POS.y, z: TOWER_POS.z },
-    center:  { yaw: -0.44, pitch: -0.095, fov: 55, x: TOWER_POS.x, y: TOWER_POS.y, z: TOWER_POS.z },
-    east:    { yaw: 0.60,  pitch: -0.080, fov: 49, x: TOWER_POS.x, y: TOWER_POS.y, z: TOWER_POS.z },
-    t2:      { yaw: 1.42,  pitch: -0.155, fov: 56, x: TOWER_POS.x, y: TOWER_POS.y, z: TOWER_POS.z },
+    west:    { yaw: -1.04, pitch: -0.115, fov: 48, x: TOWER_POS.x, y: TOWER_POS.y, z: TOWER_POS.z },
+    center:  { yaw: -0.22, pitch: -0.145, fov: 56, x: TOWER_POS.x, y: TOWER_POS.y, z: TOWER_POS.z },
+    east:    { yaw: 0.62,  pitch: -0.120, fov: 49, x: TOWER_POS.x, y: TOWER_POS.y, z: TOWER_POS.z },
+    t2:      { yaw: 1.38,  pitch: -0.195, fov: 55, x: TOWER_POS.x, y: TOWER_POS.y, z: TOWER_POS.z },
     topdown: { yaw: 0.0,   pitch: -1.52,  fov: 50, x: 960,         y: 1280,        z: 480 }
   };
 
@@ -1664,11 +1664,7 @@ window.VVTS = window.VVTS || {};
         }
         return;
       }
-      if (moveFromDown > 4) followSelected = false;
-      if (moveFromDown > 2) {
-        cam.targetYaw += dx * 0.0038;
-        cam.targetPitch = Math.max(-0.48, Math.min(0.18, cam.targetPitch - dy * 0.0028));
-      }
+      // Keep TWR cab view fixed — do NOT rotate/drift on mouse drag outside "Soi tàu" mode!
     });
     canvas.addEventListener('pointerup', (e) => {
       dragging = false;
