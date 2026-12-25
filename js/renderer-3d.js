@@ -75,6 +75,9 @@ window.VVTS = window.VVTS || {};
   let cloudsGroup = null;
   let cloudTex = null;
   let cloudMats = [];
+  let aipRadarCanvas = null;
+  let aipRadarTex = null;
+  let lastAipRadarMs = 0;
   let windsockMesh = null;
   let rabbitMeshes = [];
   let nightLightGroups = [];
@@ -1624,6 +1627,162 @@ window.VVTS = window.VVTS || {};
     return tex;
   }
 
+  function createCabFloorTexture() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#181e28';
+    ctx.fillRect(0, 0, 256, 256);
+    // Subtle raised-floor anti-static carpet tile grid
+    for (let i = 0; i < 1600; i++) {
+      const v = 22 + Math.floor(Math.random() * 14);
+      ctx.fillStyle = `rgba(${v},${v + 4},${v + 10},0.35)`;
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+    }
+    ctx.strokeStyle = 'rgba(51,65,85,0.45)';
+    ctx.lineWidth = 2;
+    for (let p = 0; p <= 256; p += 64) {
+      ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 256); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(256, p); ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(6, 6);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function updateLiveAipRadarCanvas(flights, selectedId, nowMs) {
+    if (!aipRadarCanvas || !aipRadarTex) return;
+    if (nowMs - lastAipRadarMs < 180) return;
+    lastAipRadarMs = nowMs;
+
+    const W = aipRadarCanvas.width;
+    const H = aipRadarCanvas.height;
+    const ctx = aipRadarCanvas.getContext('2d');
+    const D = window.VVTS && window.VVTS.DATA;
+
+    // Crisp dark A-SMGCS / AIP Radar background
+    ctx.fillStyle = '#06101b';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle radar grid
+    ctx.strokeStyle = 'rgba(30,58,95,0.42)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 22); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 22; y < H; y += 36) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+    // Map VVTS world (1920 x 940) neatly into screen rect
+    const padX = 12, padTop = 28, padBot = 12;
+    const sx = (wx) => padX + (wx / 1920) * (W - padX * 2);
+    const sy = (wy) => padTop + (wy / 940) * (H - padTop - padBot);
+
+    if (D) {
+      // Taxiway ribbons
+      (D.TAXIWAY_RIBBONS || []).forEach(r => {
+        const pts = r.pts;
+        if (!pts || pts.length < 2) return;
+        ctx.strokeStyle = r.conditional ? 'rgba(100,116,139,0.45)' : 'rgba(71,85,105,0.85)';
+        ctx.lineWidth = r.widthPx > 14 ? 3.5 : 2.2;
+        ctx.beginPath();
+        ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+        ctx.stroke();
+
+        if (!r.conditional) {
+          ctx.strokeStyle = 'rgba(250,204,21,0.52)';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        }
+      });
+
+      // Runways
+      Object.values(D.RUNWAYS || {}).forEach(rwy => {
+        const x1 = sx(rwy.xStart), x2 = sx(rwy.xEnd), y = sy(rwy.y);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
+        ctx.strokeStyle = 'rgba(248,250,252,0.75)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(x1 + 8, y); ctx.lineTo(x2 - 8, y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 8px monospace';
+        const parts = (rwy.id || '').split('/');
+        ctx.fillText(parts[0] || '', x1 + 3, y - 5);
+        ctx.fillText(parts[1] || '', x2 - 18, y - 5);
+      });
+
+      // Hotspots HS1–HS6
+      (D.HOTSPOTS || []).forEach(hs => {
+        ctx.strokeStyle = 'rgba(239,68,68,0.68)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(sx(hs.x), sy(hs.y), 6, 0, Math.PI * 2); ctx.stroke();
+      });
+
+      // Closed TWY red X markers
+      (D.CLOSED_TWYS || []).forEach(ct => {
+        const xx = sx(ct.xPos[0]), yy = sy(ct.xPos[1]);
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(xx - 3, yy - 3); ctx.lineTo(xx + 3, yy + 3);
+        ctx.moveTo(xx + 3, yy - 3); ctx.lineTo(xx - 3, yy + 3); ctx.stroke();
+      });
+    }
+
+    // Live stand dots
+    const stList = (window.VVTS.WGS84 && window.VVTS.WGS84.OFFICIAL_STAND_LAYOUT) || [];
+    ctx.fillStyle = 'rgba(148,163,184,0.45)';
+    for (let i = 0; i < stList.length; i++) {
+      ctx.fillRect(sx(stList[i].x) - 1, sy(stList[i].y) - 1, 2, 2);
+    }
+
+    // Live aircraft blips + heading tick + callsign tags
+    (flights || []).forEach(f => {
+      const fx = sx(f.x), fy = sy(f.y);
+      if (fx < 2 || fx > W - 2 || fy < 22 || fy > H - 2) return;
+      const isSel = f.id === selectedId;
+      const col = (f.state === 'TAKEOFF' || f.state === 'AIRBORNE') ? '#2dd4bf'
+                : (f.kind === 'ARR' ? '#38bdf8' : '#fbbf24');
+      if (isSel) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(fx, fy, 7, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(fx, fy, isSel ? 3.5 : 2.6, 0, Math.PI * 2); ctx.fill();
+      const rad = (f.deg || 0) * Math.PI / 180;
+      ctx.strokeStyle = col; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx + Math.cos(rad) * 8, fy + Math.sin(rad) * 8); ctx.stroke();
+      ctx.fillStyle = isSel ? '#ffffff' : col;
+      ctx.font = isSel ? 'bold 9px monospace' : 'bold 7px monospace';
+      ctx.fillText(f.cs, fx + 5, fy - 4);
+    });
+
+    // Header bar
+    ctx.fillStyle = '#0b1829';
+    ctx.fillRect(0, 0, W, 22);
+    ctx.strokeStyle = '#0ea5e9';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, 22); ctx.lineTo(W, 22); ctx.stroke();
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('VVTS 2D AIP RADAR  •  A-SMGCS', 10, 15);
+    ctx.fillStyle = '#22c55e';
+    ctx.font = 'bold 10px monospace';
+    ctx.fillText(`LIVE  ${(flights || []).length} ACFT  •  TWR 118.7`, W - 168, 15);
+
+    // Subtle border frame
+    ctx.strokeStyle = 'rgba(56,189,248,0.45)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, W - 2, H - 2);
+
+    aipRadarTex.needsUpdate = true;
+  }
+
   function buildTowerCab3D() {
     // True 3D stationary TWR cab centered at TOWER_POS so you freely turn your head inside!
     cabGroup = new THREE.Group();
@@ -1633,6 +1792,8 @@ window.VVTS = window.VVTS || {};
     const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.52, metalness: 0.48 });
     const deskMat = new THREE.MeshStandardMaterial({ color: 0x141b26, roughness: 0.68, metalness: 0.25 });
     const lipMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.5 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1a2230, roughness: 0.88, metalness: 0.12, side: THREE.DoubleSide });
+    const floorMat = new THREE.MeshStandardMaterial({ map: createCabFloorTexture(), roughness: 0.92, metalness: 0.05, side: THREE.DoubleSide });
     const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x121822, roughness: 0.85, metalness: 0.15, side: THREE.DoubleSide });
     const shadeMat = new THREE.MeshBasicMaterial({ color: 0x0b101b, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
     const glassMat = new THREE.MeshBasicMaterial({ color: 0xcbeafe, transparent: true, opacity: 0.025, side: THREE.DoubleSide, depthWrite: false });
@@ -1641,9 +1802,10 @@ window.VVTS = window.VVTS || {};
     const topR = 12.6;
     const botY = -2.9;
     const topY = 4.35;
+    const deskY = -2.85;
+    const floorY = -4.65;
 
     // 1. Outward-tilted panoramic steel mullions (wide 54° center bay clear of pillars!)
-    // Angles in degrees measured clockwise from North (-Z): negative = West, positive = East
     const pillarDegs = [-122, -82, -42, 12, 52, 92, 132];
     const mulGeo = new THREE.CylinderGeometry(0.14, 0.19, 1.0, 6);
     pillarDegs.forEach(deg => {
@@ -1663,7 +1825,6 @@ window.VVTS = window.VVTS || {};
     // 2. Subtle outward-slanted wrap-around window glass & translucent top glare shade
     const arcStart = -126 * Math.PI / 180;
     const arcLen = 262 * Math.PI / 180;
-    // Note: Three.js CylinderGeometry uses angle 0 at +Z, so rotateY(Math.PI) aligns with -Z (North)
     const glassGeo = new THREE.CylinderGeometry(topR, botR, topY - botY, 28, 1, true, -arcStart - arcLen, arcLen);
     const glassMesh = new THREE.Mesh(glassGeo, glassMat);
     glassMesh.rotation.y = Math.PI;
@@ -1679,7 +1840,7 @@ window.VVTS = window.VVTS || {};
     shadeMesh.position.y = topY - shadeH * 0.5;
     cabGroup.add(shadeMesh);
 
-    // Top ceiling ring & thin lower window sill bar
+    // Top ceiling ring, lower window sill bar & solid 360° ceiling
     const topRing = new THREE.Mesh(new THREE.TorusGeometry(topR, 0.22, 6, 36), darkMetalMat);
     topRing.rotation.x = Math.PI / 2;
     topRing.position.y = topY;
@@ -1690,25 +1851,44 @@ window.VVTS = window.VVTS || {};
     botRing.position.y = botY;
     cabGroup.add(botRing);
 
-    const ceiling = new THREE.Mesh(new THREE.CircleGeometry(topR + 0.5, 32), ceilingMat);
+    const ceiling = new THREE.Mesh(new THREE.CircleGeometry(topR + 0.5, 36), ceilingMat);
     ceiling.rotation.x = Math.PI / 2;
     ceiling.position.y = topY + 0.18;
     cabGroup.add(ceiling);
 
-    // 3. Curved wrap-around ATC Console Desk (stationary below eye-level!)
-    const deskY = -2.85;
+    // Solid rear acoustic wall (covers behind the controller so turning 180° stays inside the cab!)
+    const rearWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(topR, botR, topY - botY, 18, 1, true, arcLen * 0.5 - Math.PI, Math.PI * 2 - arcLen),
+      wallMat
+    );
+    rearWall.rotation.y = Math.PI;
+    rearWall.position.y = (topY + botY) * 0.5;
+    cabGroup.add(rearWall);
+
+    // 3. ENCLOSED SOLID FLOOR & KNEE WALL (completely eliminates the open hole under the feet!)
+    const floorDisc = new THREE.Mesh(new THREE.CircleGeometry(botR + 0.4, 40), floorMat);
+    floorDisc.rotation.x = -Math.PI / 2;
+    floorDisc.position.y = floorY;
+    cabGroup.add(floorDisc);
+
+    const kneeWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(botR + 0.05, botR + 0.05, botY - floorY + 0.2, 36, 1, true),
+      wallMat
+    );
+    kneeWall.position.y = (botY + floorY) * 0.5;
+    cabGroup.add(kneeWall);
+
+    // 4. Curved wrap-around ATC Console Desk (solid top + underside + inner cabinet skirt!)
     const deskTop = new THREE.Mesh(
-      new THREE.RingGeometry(5.6, botR + 0.2, 32, 1, Math.PI * 0.5 - 130 * Math.PI / 180, 260 * Math.PI / 180),
+      new THREE.RingGeometry(5.6, botR + 0.2, 36, 1, Math.PI * 0.5 - 130 * Math.PI / 180, 260 * Math.PI / 180),
       deskMat
     );
     deskTop.rotation.x = -Math.PI / 2;
-    deskTop.rotation.z = 0;
     deskTop.position.y = deskY;
     cabGroup.add(deskTop);
 
-    // Solid desk front lip rim
     const deskLip = new THREE.Mesh(
-      new THREE.TorusGeometry(5.6, 0.10, 6, 36, 260 * Math.PI / 180),
+      new THREE.TorusGeometry(5.6, 0.11, 6, 36, 260 * Math.PI / 180),
       lipMat
     );
     deskLip.rotation.x = Math.PI / 2;
@@ -1716,13 +1896,22 @@ window.VVTS = window.VVTS || {};
     deskLip.position.y = deskY + 0.02;
     cabGroup.add(deskLip);
 
-    // Desk apron skirt (so looking down feels solid)
+    // Full-height front cabinet face closing desk down to the raised floor
     const skirt = new THREE.Mesh(
-      new THREE.CylinderGeometry(5.6, 5.6, 1.5, 28, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0x0b1019, side: THREE.DoubleSide })
+      new THREE.CylinderGeometry(5.6, 5.6, deskY - floorY + 0.08, 36, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x0f1622, roughness: 0.8, metalness: 0.15, side: THREE.DoubleSide })
     );
-    skirt.position.y = deskY - 0.75;
+    skirt.position.y = (deskY + floorY) * 0.5;
     cabGroup.add(skirt);
+
+    // Baseboard kickplate ring along the floor edge
+    const kickPlate = new THREE.Mesh(
+      new THREE.TorusGeometry(5.62, 0.08, 6, 36),
+      darkMetalMat
+    );
+    kickPlate.rotation.x = Math.PI / 2;
+    kickPlate.position.y = floorY + 0.06;
+    cabGroup.add(kickPlate);
 
     // Helper to place objects on the stationary desk facing the controller at (0, 0, 0)
     const placeOnDesk = (obj, yawDeg, radius, yOffset = 0) => {
@@ -1732,51 +1921,106 @@ window.VVTS = window.VVTS || {};
       cabGroup.add(obj);
     };
 
-    const makeMonitor = (tex, w, h) => {
+    const makeMonitor = (tex, w, h, tiltBack = 0.06) => {
       const mg = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.10), darkMetalMat);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, h + 0.18, 0.12), darkMetalMat);
       const scr = new THREE.Mesh(
         new THREE.PlaneGeometry(w, h),
         new THREE.MeshBasicMaterial({ map: tex })
       );
-      scr.position.z = 0.056;
-      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.18), frameMat);
-      stand.position.set(0, -h * 0.5 - 0.18, -0.02);
-      mg.add(body, scr, stand);
+      scr.position.z = 0.066;
+      const bezel = new THREE.Group();
+      bezel.add(body, scr);
+      bezel.rotation.x = -tiltBack;
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(Math.min(0.45, w * 0.22), 0.34, 0.20), frameMat);
+      stand.position.set(0, -h * 0.5 - 0.14, -0.02);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(Math.min(0.95, w * 0.42), 0.06, 0.48), darkMetalMat);
+      foot.position.set(0, -h * 0.5 - 0.30, 0.02);
+      mg.add(bezel, stand, foot);
       return mg;
     };
 
-    // Fixed SMR Ground Radar Monitor (front-left)
-    const smrMon = makeMonitor(createSmrMonitorTexture(), 1.65, 1.02);
-    placeOnDesk(smrMon, -32, 6.9, 0.58);
+    // === LARGE LIVE 2D AIP RADAR MONITOR (front-center-left!) ===
+    aipRadarCanvas = document.createElement('canvas');
+    aipRadarCanvas.width = 512;
+    aipRadarCanvas.height = 288;
+    aipRadarTex = new THREE.CanvasTexture(aipRadarCanvas);
+    aipRadarTex.encoding = THREE.sRGBEncoding;
+    updateLiveAipRadarCanvas([], null, 0);
+    const aipMon = makeMonitor(aipRadarTex, 3.25, 1.82, 0.16);
+    placeOnDesk(aipMon, -16, 6.75, 1.12);
 
-    // Fixed ATIS / MET Weather Monitor (front-right)
-    const metMon = makeMonitor(createMetMonitorTexture(), 1.55, 0.96);
-    placeOnDesk(metMon, 14, 7.0, 0.55);
+    // Secondary SMR Ground Radar Monitor (far-left)
+    const smrMon = makeMonitor(createSmrMonitorTexture(), 1.85, 1.10, 0.10);
+    placeOnDesk(smrMon, -44, 6.85, 0.78);
 
-    // Fixed Touchscreen Lights / Frequency Panel (angled flat on right side of desk)
+    // ATIS / MET Weather Monitor (front-right)
+    const metMon = makeMonitor(createMetMonitorTexture(), 1.75, 1.05, 0.10);
+    placeOnDesk(metMon, 16, 6.9, 0.76);
+
+    // Approach / Backup Sector Monitor (far-right)
+    const appMon = makeMonitor(createTouchPanelTexture(), 1.55, 0.96, 0.10);
+    placeOnDesk(appMon, 38, 6.95, 0.72);
+
+    // Touchscreen Lights / Frequency Panel (angled flat closer on right desk)
     const tp = new THREE.Mesh(
-      new THREE.BoxGeometry(1.15, 0.08, 0.72),
+      new THREE.BoxGeometry(1.25, 0.08, 0.78),
       new THREE.MeshBasicMaterial({ map: createTouchPanelTexture() })
     );
     tp.rotation.x = 0.35;
     const tpGrp = new THREE.Group();
     tpGrp.add(tp);
-    placeOnDesk(tpGrp, 34, 6.4, 0.16);
+    placeOnDesk(tpGrp, 24, 6.05, 0.18);
 
-    // Fixed Paper Flight Strip Tray (center-left of desk)
-    const tray = new THREE.Group();
-    const trayBase = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.05, 0.68), lipMat);
-    tray.add(trayBase);
-    for (let i = 0; i < 4; i++) {
-      const strip = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 0.02, 0.56),
-        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xe0f2fe : 0xfef3c7 })
-      );
-      strip.position.set(-0.56 + i * 0.37, 0.036, 0);
-      tray.add(strip);
-    }
-    placeOnDesk(tray, -12, 6.4, 0.04);
+    // Classic ATC Keyboards in front of main monitors
+    const makeKeyboard = () => {
+      const kb = new THREE.Group();
+      kb.add(new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.05, 0.42), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })));
+      const keys = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.02, 0.32), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 }));
+      keys.position.y = 0.03;
+      kb.add(keys);
+      return kb;
+    };
+    placeOnDesk(makeKeyboard(), -16, 5.95, 0.04);
+    placeOnDesk(makeKeyboard(), 16, 6.0, 0.04);
+
+    // Dual ATC Hotline Desk Phones (beige + charcoal, authentic VVTS style!)
+    const makePhone = (colHex) => {
+      const ph = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.42), new THREE.MeshStandardMaterial({ color: colHex, roughness: 0.55 }));
+      const handset = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.48), new THREE.MeshStandardMaterial({ color: colHex, roughness: 0.45 }));
+      handset.position.set(-0.14, 0.11, 0);
+      ph.add(base, handset);
+      return ph;
+    };
+    placeOnDesk(makePhone(0xd6d3c4), -32, 6.0, 0.08);
+    placeOnDesk(makePhone(0x1f2937), -38, 6.0, 0.08);
+
+    // Handheld VHF Radio sitting near left corner
+    const radio = new THREE.Group();
+    const rBody = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.12), darkMetalMat);
+    const rAnt = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.48, 5), frameMat);
+    rAnt.position.set(0.04, 0.42, 0);
+    radio.add(rBody, rAnt);
+    placeOnDesk(radio, -52, 6.2, 0.21);
+
+    // Two Paper Flight Strip Trays (center-front of desk)
+    const makeStripTray = (accentHex) => {
+      const tray = new THREE.Group();
+      const trayBase = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.05, 0.62), lipMat);
+      tray.add(trayBase);
+      for (let i = 0; i < 4; i++) {
+        const strip = new THREE.Mesh(
+          new THREE.BoxGeometry(0.30, 0.02, 0.50),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? accentHex : 0xf1f5f9 })
+        );
+        strip.position.set(-0.52 + i * 0.35, 0.036, 0);
+        tray.add(strip);
+      }
+      return tray;
+    };
+    placeOnDesk(makeStripTray(0xe0f2fe), -2, 6.02, 0.04);
+    placeOnDesk(makeStripTray(0xfef3c7), -30, 6.45, 0.04);
 
     // Fixed Gooseneck Desk Microphone (resting stationary on desk, slightly right of center)
     const micGrp = new THREE.Group();
@@ -1792,9 +2036,8 @@ window.VVTS = window.VVTS || {};
     micHead.scale.set(0.85, 1.25, 0.85);
     micHead.position.set(-0.08, 1.26, 0.38);
     micGrp.add(micBase, micStem, micHead);
-    placeOnDesk(micGrp, 4, 6.45, 0.04);
+    placeOnDesk(micGrp, 6, 6.3, 0.04);
 
-    // Always render cab cleanly on top of distant scenery (but behind WebGL HUD tags)
     scene.add(cabGroup);
   }
 
@@ -2021,6 +2264,11 @@ window.VVTS = window.VVTS || {};
     if (skyDome) skyDome.position.copy(camera.position);
     if (starsPoints) starsPoints.position.copy(camera.position);
     if (skyMat && skyMat.uniforms.uTime) skyMat.uniforms.uTime.value = nowMs * 0.001;
+
+    // Update live 2D AIP Radar monitor inside the 3D TWR cab (~5 FPS)
+    if (cabGroup && cabGroup.visible) {
+      updateLiveAipRadarCanvas(flights, selectedId, nowMs);
+    }
 
     // Subtle environmental animations (clouds drift, windsock flutters, rain falls, rabbit strobes!)
     if (cloudsGroup) cloudsGroup.position.x = Math.sin(nowMs * 0.000014) * 240;
