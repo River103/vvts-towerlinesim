@@ -575,37 +575,86 @@ window.VVTS = window.VVTS || {};
     return x < 960 ? 'GND1' : 'GND2';
   }
 
-  // 9. Real Airlines, Telephony, Aircraft, SIDs & STARs at VVTS (29 airlines)
+  // 9. Real Airlines, Telephony, Aircraft, SIDs & STARs at VVTS (69 airlines: 7 DOM, 48 INTL, 14 CARGO)
   const AIRLINES = {
+    // --- Domestic / Vietnamese Carriers (7) ---
     HVN: { name: 'Vietnam Airlines', telephony: 'Vietnam', cat: 'DOM', ac: ['A321', 'A359', 'B789'] },
     VJC: { name: 'Vietjet Air', telephony: 'Vietjet', cat: 'DOM', ac: ['A321', 'A320', 'A333'] },
     BAV: { name: 'Bamboo Airways', telephony: 'Bamboo', cat: 'DOM', ac: ['A320', 'A321'] },
     VAG: { name: 'Vietravel Airlines', telephony: 'Vietravel', cat: 'DOM', ac: ['A321', 'A320'] },
     PIC: { name: 'Pacific Airlines', telephony: 'Pacific', cat: 'DOM', ac: ['A320', 'A321'] },
     VSV: { name: 'VASCO', telephony: 'Vasco Air', cat: 'DOM', ac: ['AT72'] },
+    SPA: { name: 'Sun PhuQuoc Airways', telephony: 'Sun PhuQuoc', cat: 'DOM', ac: ['A321', 'A320'] },
+
+    // --- International: Southeast Asia (16) ---
     SIA: { name: 'Singapore Airlines', telephony: 'Singapore', cat: 'INTL', ac: ['B789', 'A359', 'B738'] },
-    KAL: { name: 'Korean Air', telephony: 'Korean Air', cat: 'INTL', ac: ['B77W', 'A333', 'B789'] },
-    AAR: { name: 'Asiana Airlines', telephony: 'Asiana', cat: 'INTL', ac: ['A359', 'A333', 'B77W'] },
-    EVA: { name: 'EVA Air', telephony: 'Eva', cat: 'INTL', ac: ['B77W', 'B789', 'A321'] },
-    CAL: { name: 'China Airlines', telephony: 'Dynasty', cat: 'INTL', ac: ['A359', 'B77W', 'A333'] },
-    CPA: { name: 'Cathay Pacific', telephony: 'Cathay', cat: 'INTL', ac: ['A333', 'A359', 'B77W'] },
-    ANA: { name: 'All Nippon Airways', telephony: 'All Nippon', cat: 'INTL', ac: ['B788', 'B789'] },
-    JAL: { name: 'Japan Airlines', telephony: 'Japan Air', cat: 'INTL', ac: ['B788', 'B789', 'B763'] },
-    UAE: { name: 'Emirates', telephony: 'Emirates', cat: 'INTL', ac: ['B77W'] },
-    QTR: { name: 'Qatar Airways', telephony: 'Qatari', cat: 'INTL', ac: ['B77W', 'B788', 'A359'] },
+    TGW: { name: 'Scoot', telephony: 'Scooter', cat: 'INTL', ac: ['A320', 'A321', 'B788', 'B789'] },
     THA: { name: 'Thai Airways', telephony: 'Thai', cat: 'INTL', ac: ['A320', 'B788', 'B77W'] },
+    TVJ: { name: 'Thai Vietjet Air', telephony: 'Thaiviet Jet', cat: 'INTL', ac: ['A320', 'A321'] },
+    AIQ: { name: 'Thai AirAsia', telephony: 'Thai Asia', cat: 'INTL', ac: ['A320', 'A321'] },
+    BKP: { name: 'Bangkok Airways', telephony: 'Bangkok Air', cat: 'INTL', ac: ['A320', 'AT72'] },
     AXM: { name: 'AirAsia', telephony: 'Red Cap', cat: 'INTL', ac: ['A320', 'A321'] },
     MAS: { name: 'Malaysia Airlines', telephony: 'Malaysian', cat: 'INTL', ac: ['B738', 'A333'] },
+    MXD: { name: 'Batik Air Malaysia', telephony: 'Malindo', cat: 'INTL', ac: ['B738'] },
+    GIA: { name: 'Garuda Indonesia', telephony: 'Indonesia', cat: 'INTL', ac: ['A333', 'B738'] },
     CEB: { name: 'Cebu Pacific', telephony: 'Cebu', cat: 'INTL', ac: ['A321', 'A320'] },
-    QFA: { name: 'Qantas', telephony: 'Qantas', cat: 'INTL', ac: ['A333', 'B789'] },
+    PAL: { name: 'Philippine Airlines', telephony: 'Philippine', cat: 'INTL', ac: ['A321', 'A333'] },
+    APG: { name: 'Philippines AirAsia', telephony: 'Cool Red', cat: 'INTL', ac: ['A320'] },
+    RBA: { name: 'Royal Brunei Airlines', telephony: 'Brunei', cat: 'INTL', ac: ['A320'] },
+    KHV: { name: 'Air Cambodia', telephony: 'Cambodia Air', cat: 'INTL', ac: ['A320', 'A321', 'AT72'] },
+    LAO: { name: 'Lao Airlines', telephony: 'Lao', cat: 'INTL', ac: ['A320'] },
+
+    // --- International: East Asia (23) ---
+    CPA: { name: 'Cathay Pacific', telephony: 'Cathay', cat: 'INTL', ac: ['A333', 'A359', 'B77W'] },
+    GBA: { name: 'Greater Bay Airlines', telephony: 'Greater Bay', cat: 'INTL', ac: ['B738'] },
+    EVA: { name: 'EVA Air', telephony: 'Eva', cat: 'INTL', ac: ['B77W', 'B789', 'A321'] },
+    CAL: { name: 'China Airlines', telephony: 'Dynasty', cat: 'INTL', ac: ['A359', 'B77W', 'A333'] },
+    SJX: { name: 'Starlux Airlines', telephony: 'Starwalker', cat: 'INTL', ac: ['A321', 'A333', 'A359'] },
+    KAL: { name: 'Korean Air', telephony: 'Korean Air', cat: 'INTL', ac: ['B77W', 'A333', 'B789'] },
+    AAR: { name: 'Asiana Airlines', telephony: 'Asiana', cat: 'INTL', ac: ['A359', 'A333', 'B77W'] },
+    TWB: { name: 'T\'way Air', telephony: 'Tee Way', cat: 'INTL', ac: ['B738', 'A333'] },
+    JJA: { name: 'Jeju Air', telephony: 'Jeju Air', cat: 'INTL', ac: ['B738'] },
+    JNA: { name: 'Jin Air', telephony: 'Jin Air', cat: 'INTL', ac: ['B738'] },
+    ABL: { name: 'Air Busan', telephony: 'Air Busan', cat: 'INTL', ac: ['A321', 'A320'] },
+    ANA: { name: 'All Nippon Airways', telephony: 'All Nippon', cat: 'INTL', ac: ['B788', 'B789'] },
+    JAL: { name: 'Japan Airlines', telephony: 'Japan Air', cat: 'INTL', ac: ['B788', 'B789', 'B763'] },
+    TZP: { name: 'ZIPAIR Tokyo', telephony: 'Zippy', cat: 'INTL', ac: ['B788'] },
     CSN: { name: 'China Southern', telephony: 'China Southern', cat: 'INTL', ac: ['A321', 'B789', 'A333'] },
     CES: { name: 'China Eastern', telephony: 'China Eastern', cat: 'INTL', ac: ['A320', 'A333', 'B789'] },
-    AFR: { name: 'Air France', telephony: 'Air France', cat: 'INTL', ac: ['A359', 'B77W'] },
+    CCA: { name: 'Air China', telephony: 'Air China', cat: 'INTL', ac: ['A321', 'A333', 'B738'] },
+    CXA: { name: 'XiamenAir', telephony: 'Xiamen Air', cat: 'INTL', ac: ['B738', 'B788'] },
+    CSZ: { name: 'Shenzhen Airlines', telephony: 'Shenzhen Air', cat: 'INTL', ac: ['A320', 'B738'] },
+    CDG: { name: 'Shandong Airlines', telephony: 'Shandong', cat: 'INTL', ac: ['B738'] },
+    CQH: { name: 'Spring Airlines', telephony: 'Air Spring', cat: 'INTL', ac: ['A320', 'A321'] },
+    CSC: { name: 'Sichuan Airlines', telephony: 'Si Chuan', cat: 'INTL', ac: ['A320', 'A321', 'A333'] },
+    DKH: { name: 'Juneyao Airlines', telephony: 'Air Juneyao', cat: 'INTL', ac: ['A320', 'A321'] },
+
+    // --- International: South Asia, Middle East, Oceania & Europe (9) ---
+    IGO: { name: 'IndiGo', telephony: 'Ifly', cat: 'INTL', ac: ['A320', 'A321'] },
+    AIC: { name: 'Air India', telephony: 'Air India', cat: 'INTL', ac: ['A320', 'A321', 'B788'] },
+    UAE: { name: 'Emirates', telephony: 'Emirates', cat: 'INTL', ac: ['B77W'] },
+    QTR: { name: 'Qatar Airways', telephony: 'Qatari', cat: 'INTL', ac: ['B77W', 'B788', 'A359'] },
+    ETD: { name: 'Etihad Airways', telephony: 'Etihad', cat: 'INTL', ac: ['B789', 'B77W'] },
     THY: { name: 'Turkish Airlines', telephony: 'Turkish', cat: 'INTL', ac: ['A359', 'B789'] },
+    AFR: { name: 'Air France', telephony: 'Air France', cat: 'INTL', ac: ['A359', 'B77W'] },
+    QFA: { name: 'Qantas', telephony: 'Qantas', cat: 'INTL', ac: ['A333', 'B789'] },
+    JST: { name: 'Jetstar Airways', telephony: 'Jetstar', cat: 'INTL', ac: ['B788', 'A321'] },
+
+    // --- Dedicated Cargo & Freighter Carriers (14) ---
     FDX: { name: 'FedEx Express', telephony: 'FedEx', cat: 'CARGO', ac: ['B77F', 'B76F'] },
     UPS: { name: 'UPS Airlines', telephony: 'UPS', cat: 'CARGO', ac: ['B76F', 'B748'] },
     CLX: { name: 'Cargolux', telephony: 'Cargolux', cat: 'CARGO', ac: ['B748'] },
-    BOX: { name: 'AeroLogic DHL', telephony: 'German Cargo', cat: 'CARGO', ac: ['B77F'] }
+    BOX: { name: 'AeroLogic DHL', telephony: 'German Cargo', cat: 'CARGO', ac: ['B77F'] },
+    AHK: { name: 'Air Hong Kong', telephony: 'Air Hong Kong', cat: 'CARGO', ac: ['B76F'] },
+    SQC: { name: 'Singapore Airlines Cargo', telephony: 'Singcargo', cat: 'CARGO', ac: ['B748'] },
+    CAO: { name: 'Air China Cargo', telephony: 'Airchina Freight', cat: 'CARGO', ac: ['B77F', 'B748'] },
+    CKK: { name: 'China Cargo Airlines', telephony: 'Cargo King', cat: 'CARGO', ac: ['B77F'] },
+    CSS: { name: 'SF Airlines', telephony: 'Shun Feng', cat: 'CARGO', ac: ['B76F', 'B748'] },
+    HYT: { name: 'YTO Cargo Airlines', telephony: 'Quick Air', cat: 'CARGO', ac: ['B76F'] },
+    GTI: { name: 'Atlas Air', telephony: 'Giant', cat: 'CARGO', ac: ['B748', 'B77F'] },
+    AZG: { name: 'Silk Way West Airlines', telephony: 'Silk West', cat: 'CARGO', ac: ['B748', 'B77F'] },
+    KMI: { name: 'K-Mile Air', telephony: 'Kay Mile', cat: 'CARGO', ac: ['B76F'] },
+    RMY: { name: 'Raya Airways', telephony: 'Raya Express', cat: 'CARGO', ac: ['B76F'] }
   };
 
   const DESTINATIONS = [
@@ -613,11 +662,21 @@ window.VVTS = window.VVTS || {};
     { icao: 'VVDN', name: 'Da Nang', sid: 'ANLOC1B', alt: 5000 },
     { icao: 'VVPQ', name: 'Phu Quoc', sid: 'PHAN1C', alt: 4000 },
     { icao: 'WSSS', name: 'Singapore', sid: 'MISON2A', alt: 6000 },
+    { icao: 'VTBS', name: 'Bangkok', sid: 'MISON2A', alt: 6000 },
+    { icao: 'WMKK', name: 'Kuala Lumpur', sid: 'MISON2A', alt: 6000 },
+    { icao: 'RPLL', name: 'Manila', sid: 'TRASO1B', alt: 6000 },
+    { icao: 'VDPP', name: 'Phnom Penh', sid: 'MISON2A', alt: 5000 },
     { icao: 'RKSI', name: 'Seoul Incheon', sid: 'TRASO1B', alt: 6000 },
     { icao: 'RCTP', name: 'Taipei', sid: 'TRASO1B', alt: 6000 },
     { icao: 'VHHH', name: 'Hong Kong', sid: 'ANLOC1B', alt: 6000 },
+    { icao: 'ZGGG', name: 'Guangzhou', sid: 'ANLOC1B', alt: 6000 },
+    { icao: 'ZSPD', name: 'Shanghai Pudong', sid: 'TRASO1B', alt: 6000 },
     { icao: 'RJTT', name: 'Tokyo Haneda', sid: 'TRASO1B', alt: 6000 },
-    { icao: 'OMDB', name: 'Dubai', sid: 'MISON2A', alt: 6000 }
+    { icao: 'VIDP', name: 'Delhi', sid: 'MISON2A', alt: 6000 },
+    { icao: 'OMDB', name: 'Dubai', sid: 'MISON2A', alt: 6000 },
+    { icao: 'OTHH', name: 'Doha', sid: 'MISON2A', alt: 6000 },
+    { icao: 'LTFM', name: 'Istanbul', sid: 'MISON2A', alt: 6000 },
+    { icao: 'YSSY', name: 'Sydney', sid: 'TRASO1B', alt: 6000 }
   ];
 
   const ORIGINS = [
