@@ -485,6 +485,11 @@ window.VVTS = window.VVTS || {};
       if (rwyBusy) {
         triggerRimcas(`RUNWAY INCURSION! Cấp phép cất cánh ${f.cs} trên RWY ${f.rwy} khi có tàu bay khác trên đường băng!`, 25);
       }
+      if (!isAiCall && isArrivalBlockingTakeoff()) {
+        logRadio('ADVISORY', `DEPENDENT PARALLEL RWY! Cấp phép cất cánh ${f.cs} khi tàu đến RWY ${windDir === '25' ? '25R' : '07L'} đang tiếp cận/chưa rẽ thoát vào đường lăn.`, 'warn');
+        safetyScore = Math.max(0, safetyScore - 10);
+        updateStats();
+      }
       // Wake turbulence warning check! (Applies to BOTH Medium & Light behind Heavy/Super!)
       const wt = wakeTimers[f.rwy];
       if (wt && wt.secLeft > 0 && (wt.wtc === 'H' || wt.wtc === 'J') && (f.wtc === 'M' || f.wtc === 'L')) {
@@ -1243,6 +1248,17 @@ window.VVTS = window.VVTS || {};
     return false;
   }
 
+  function isArrivalBlockingTakeoff() {
+    const arrRwy = D().RUNWAYS['07L/25R'];
+    if (!arrRwy) return false;
+    const thrX = windDir === '25' ? arrRwy.thrEastX : arrRwy.dthrWestX;
+    return flights.some(o => {
+      if (o.state === 'LANDING_ROLL') return true; // Still rolling on 07L/25R — wait until turning off into taxiway!
+      if (o.state === 'APPROACH' && Math.abs(o.x - thrX) < 900) return true; // Short/final approach (< ~5.5 NM)
+      return false;
+    });
+  }
+
   function runAiAssist(f) {
     // Pass isAiCall = true so AI runs silently in the background without stealing focus or audio!
     let acted = false;
@@ -1304,10 +1320,10 @@ window.VVTS = window.VVTS || {};
         const wt = wakeTimers[f.rwy];
         const heavyWakeBlock = wt && wt.secLeft > 0 && (wt.wtc === 'H' || wt.wtc === 'J') && (f.wtc === 'M' || f.wtc === 'L');
         const minDepGapBlock = wt && ((wt.wtc === 'H' || wt.wtc === 'J') ? wt.secLeft > 40 : wt.secLeft > 0);
-        const arrPreparingToLand = flights.some(o => o.state === 'APPROACH' || o.state === 'LANDING_ROLL');
-        // Real-life VVTS Tower rhythm: line up and wait while an arrival is on approach/landing
-        // OR while wake/departure separation cooldown is still counting down!
-        if (arrPreparingToLand || heavyWakeBlock || minDepGapBlock) {
+        const arrBlocking = isArrivalBlockingTakeoff();
+        // Real-life VVTS dependent parallel runways (365m spacing):
+        // Hold departure in LINEUP while an arrival is on approach/landing until it begins vacating into taxiway!
+        if (arrBlocking || heavyWakeBlock || minDepGapBlock) {
           acted = executeCommand({ type: 'LINEUP', flightId: f.id }, true);
         } else {
           acted = executeCommand({ type: 'TAKEOFF', flightId: f.id }, true);
@@ -1319,7 +1335,8 @@ window.VVTS = window.VVTS || {};
       const wt = wakeTimers[f.rwy];
       const heavyWakeBlock = wt && wt.secLeft > 0 && (wt.wtc === 'H' || wt.wtc === 'J') && (f.wtc === 'M' || f.wtc === 'L');
       const minDepGapBlock = wt && ((wt.wtc === 'H' || wt.wtc === 'J') ? wt.secLeft > 40 : wt.secLeft > 0);
-      if (!isRunwayOccupied('07R/25L', f.id) && !anyCrossWaiting && !heavyWakeBlock && !minDepGapBlock) {
+      const arrBlocking = isArrivalBlockingTakeoff();
+      if (!isRunwayOccupied('07R/25L', f.id) && !anyCrossWaiting && !arrBlocking && !heavyWakeBlock && !minDepGapBlock) {
         acted = executeCommand({ type: 'TAKEOFF', flightId: f.id }, true);
       }
     }
