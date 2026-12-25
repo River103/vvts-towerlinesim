@@ -1685,7 +1685,7 @@ window.VVTS = window.VVTS || {};
       case 'TAKEOFF':    return (f.state === 'LINEUP' && !f.clearedTakeoff) || f.state === 'HOLD_RWY';
       case 'LAND':       return f.state === 'APPROACH' && !f.clearedToLand;
       case 'GOAROUND':   return f.state === 'APPROACH';
-      case 'HANDOFF':    return true;
+      case 'HANDOFF':    return f.state === 'AIRBORNE' || f.state === 'GOAROUND' || f.state === 'ARRIVED' || f.state === 'HOLD_AFTER_CROSS';
       default:           return false;
     }
   }
