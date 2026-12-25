@@ -170,7 +170,7 @@ window.VVTS = window.VVTS || {};
     stretchX: 1.40,    // horizontal apron/stand-row expansion factor
     stretchZ: 1.35,    // vertical/depth apron expansion factor
     standPitchT3: 28,  // min horizontal center-to-center pitch on T3 remote row (px)
-    standPitchT2: 32   // min horizontal center-to-center pitch on T2 VDGS row (px) — widebodies!
+    standPitchT2: 23   // compact horizontal center-to-center pitch on T2 VDGS row (px) leaving gap for VAECO
   };
 
   // Full 2D/3D Visual Layout Coordinates for ALL Official Stands (synced to 1920x940 2026-10-29-AIRAC frame)
@@ -200,20 +200,20 @@ window.VVTS = window.VVTS || {};
   pushRow([23,24,25,26,27,28,29,30,31,32], 1054, 452, 980, 644, 11.5);
   pushRow([33,34,35,36,37,38,39,40,41,42,43,44,45,46], 970, 664, 846, 842, 10.5);
 
-  // T2 International Arc Row — VDGS Stands 9 to 22 (shifted East clear of TWR/ABN @ 1135,588)
+  // T2 International Arc Row — VDGS Stands 9 to 22 (compact east of TWR/ABN, leaving clean gap for VAECO)
   [22,21,20,19,18,17,16,15,14,13,12,11,10,9].forEach((id, i) => {
     const t = i / 13;
-    const x = 1152 + t * (13 * LAYOUT_CFG.standPitchT2);
-    const y = 514 + Math.sin(t * Math.PI) * 22;
+    const x = 1148 + t * (13 * LAYOUT_CFG.standPitchT2);
+    const y = 514 + Math.sin(t * Math.PI) * 20;
     const sid = String(id);
     OFFICIAL_STAND_LAYOUT.push({ id: sid, x, y, size: 12, ...(STAND_SPECS[sid] || {}) });
   });
 
-  // VAECO Maintenance Stands (1H, 2H, 3H, 6H — 2026-10-29-AIRAC PCR updated!)
-  pushRow(['1H','2H','3H','6H'], 1655, 498, 1815, 498, 14);
+  // Relocated VAECO Maintenance Stands (1H, 2H, 3H, 6H — flush next to T2, synced 1:1 with playable NODES!)
+  pushRow(['1H','2H','3H','6H'], 1495, 508, 1624, 508, 13);
 
-  // Emergency Stands (1E far East near S1/VAECO, 2E far West near S10/P6)
-  OFFICIAL_STAND_LAYOUT.push({ id: '1E', x: 1615, y: 404, size: 14, ...(STAND_SPECS['1E'] || {}) });
+  // Emergency Stands (1E outer east inside East apron edge, 2E far West near S10/P6)
+  OFFICIAL_STAND_LAYOUT.push({ id: '1E', x: 1638, y: 396, size: 13, ...(STAND_SPECS['1E'] || {}) });
   OFFICIAL_STAND_LAYOUT.push({ id: '2E', x: 108,  y: 404, size: 14, ...(STAND_SPECS['2E'] || {}) });
 
   window.VVTS.WGS84 = {

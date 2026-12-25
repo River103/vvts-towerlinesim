@@ -393,8 +393,14 @@ window.VVTS = window.VVTS || {};
           f.phaseText = `Lăn về bãi ${targetStand} (${route.taxiways.join(', ') || 'Y'})`;
         }
       } else {
-        // Outbound Taxi to Runway Hold Bar (supports INT TKOF S3/S8!)
+        // Outbound Taxi to Runway Hold Bar (supports INT TKOF S3/S8 + dual S1 / 1E threshold lanes!)
         let holdNode = windDir === '25' ? 'H_S1' : 'H_S8';
+        if (windDir === '25' && !cmd.intersection) {
+          const s1Busy = flights.some(o => o.id !== f.id && o.holdTargetNode === 'H_S1' && (o.state === 'HOLD_RWY' || o.state === 'TAXI_OUT'));
+          if (f.terminal === 'VAECO' || ((f.gate === '18' || f.gate === '20') && s1Busy)) {
+            holdNode = 'H_1E';
+          }
+        }
         if (cmd.intersection && data.NODES['H_' + cmd.intersection]) {
           holdNode = 'H_' + cmd.intersection;
         }
@@ -460,14 +466,15 @@ window.VVTS = window.VVTS || {};
         triggerRimcas(`CẢNH BÁO! Cho ${f.cs} lên chờ RWY ${f.rwy} khi đường băng đang bị chiếm dụng!`, 10);
       }
       const lineupNode = windDir === '25' ? 'R2_25L' : 'R2_07R';
-      const holdNode = windDir === '25' ? 'H_S1' : 'H_S8';
+      const holdNode = f.holdTargetNode || (windDir === '25' ? 'H_S1' : 'H_S8');
+      const lineupChain = (windDir === '25' && holdNode === 'H_1E') ? ['R2_1E', 'R2_25L'] : [lineupNode];
       const isNearHold = Math.hypot(f.x - data.NODES[holdNode].x, f.y - data.NODES[holdNode].y) < 35;
       if (isNearHold || Math.abs(f.y - data.RUNWAYS['07R/25L'].y) < 42) {
-        f.waypoints = [lineupNode];
+        f.waypoints = lineupChain;
       } else {
         const startN = data.findNearestNode(f.x, f.y, (id, n) => !n.gate && !n.rwy);
         const route = data.findRoute(startN, holdNode, { allowRunway: false });
-        f.waypoints = route.nodes.length ? [...route.nodes, lineupNode] : [holdNode, lineupNode];
+        f.waypoints = route.nodes.length ? [...route.nodes, ...lineupChain] : [holdNode, ...lineupChain];
       }
       f.wpIdx = 0;
       f.state = 'LINEUP';
@@ -493,10 +500,13 @@ window.VVTS = window.VVTS || {};
       }
       const startN = windDir === '25' ? 'R2_25L' : 'R2_07R';
       const endN = windDir === '25' ? 'R2_S10' : 'R2_25L';
-      const holdNode = windDir === '25' ? 'H_S1' : 'H_S8';
+      const holdNode = f.holdTargetNode || (windDir === '25' ? 'H_S1' : 'H_S8');
+      const lineupChain = (windDir === '25' && holdNode === 'H_1E') ? ['R2_1E', 'R2_25L'] : [startN];
       const rwyY = data.RUNWAYS['07R/25L'].y;
       const startPt = data.NODES[startN];
-      const onRunwayCenter = Math.abs(f.y - rwyY) <= 3 && Math.abs(f.x - startPt.x) <= 20;
+      const onRunwayCenter = windDir === '25'
+        ? (Math.abs(f.y - rwyY) <= 3 && f.x >= 1500 && f.x <= 1575)
+        : (Math.abs(f.y - rwyY) <= 3 && Math.abs(f.x - startPt.x) <= 20);
 
       f.clearedTakeoff = true;
       f.holdManual = false;
@@ -515,11 +525,11 @@ window.VVTS = window.VVTS || {};
         // Taxi cleanly onto runway centerline FIRST, then automatically begin takeoff roll!
         const isNearHold = Math.hypot(f.x - data.NODES[holdNode].x, f.y - data.NODES[holdNode].y) < 35;
         if (isNearHold || Math.abs(f.y - rwyY) < 40) {
-          f.waypoints = [startN];
+          f.waypoints = lineupChain;
         } else {
           const curN = data.findNearestNode(f.x, f.y, (id, n) => !n.gate && !n.rwy);
           const route = data.findRoute(curN, holdNode, { allowRunway: false });
-          f.waypoints = route.nodes.length ? [...route.nodes, startN] : [holdNode, startN];
+          f.waypoints = route.nodes.length ? [...route.nodes, ...lineupChain] : [holdNode, ...lineupChain];
         }
         f.wpIdx = 0;
         f.state = 'LINEUP';
@@ -1391,7 +1401,9 @@ window.VVTS = window.VVTS || {};
     if (!f) return null;
     const tel = PH().telephony(f.cs);
     const act = getActiveRunways();
-    const holdPt = windDir === '25' ? 'S1' : 'S8';
+    const hn = f.holdTargetNode || (windDir === '25' ? (f.terminal === 'VAECO' ? 'H_1E' : 'H_S1') : 'H_S8');
+    const holdPt = hn === 'H_1E' ? '1E' : (hn === 'H_S1' ? 'S1' : (hn === 'H_S8' ? 'S8' : hn.replace(/^H_/, '')));
+    const viaHint = holdPt === '1E' ? 'Victor, 1E' : 'Victor, Sierra';
     const windStr = (METAR_MAP[windDir] && METAR_MAP[windDir].windSpoken) || 'calm';
     const isHeavy = f.wtc === 'H' || f.wtc === 'J';
     const vacateExit = windDir === '25' ? (isHeavy ? 'Papa 6' : 'Papa 5') : (isHeavy ? 'Papa 2' : 'Papa 3');
@@ -1434,8 +1446,8 @@ window.VVTS = window.VVTS || {};
       return {
         freq: gndLabel,
         label: `Cấp lệnh lăn ra ${holdPt} (${f.rwy})`,
-        en: `${tel}, taxi to holding point ${holdPt}, Runway ${f.rwy}, via Victor, Sierra, hold short of Runway ${f.rwy}, caution hot spots`,
-        vi: `Lăn ra điểm dừng chờ ${holdPt} ĐCHC ${f.rwy} qua đường lăn V, S, dừng chờ trước ${f.rwy} (chú ý HS1–HS6).`,
+        en: `${tel}, taxi to holding point ${holdPt}, Runway ${f.rwy}, via ${viaHint}, hold short of Runway ${f.rwy}, caution hot spots`,
+        vi: `Lăn ra điểm dừng chờ ${holdPt} ĐCHC ${f.rwy} qua đường lăn ${holdPt === '1E' ? 'V, 1E' : 'V, S'}, dừng chờ trước ${f.rwy} (chú ý HS1–HS6).`,
         cli: `${f.cs} TAXI ${f.rwy}`
       };
     }

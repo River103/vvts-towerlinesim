@@ -221,7 +221,7 @@ window.VVTS = window.VVTS || {};
     HP_P1:  { x: 1212, y: 242, hold: '07R/25L', cross: true, label: 'P1', crossTarget: 'S_4',  r2Node: 'R2_S4',  angleDeg: 124, mandatory: '25L' },
     HP_P3:  { x: 1270, y: 242, hold: '07R/25L', cross: true, label: 'P3', crossTarget: 'S_3',  r2Node: 'R2_S3',  angleDeg: 86,  mandatory: '25L' },
 
-    // --- South Runway 07R / 25L (y = 272, NO S2!) ---
+    // --- South Runway 07R / 25L (y = 272, NO S2! Dual S1 + 1E threshold entries) ---
     R2_S10: { x: 106,  y: 272, rwy: '07R/25L' },
     R2_S9:  { x: 212,  y: 272, rwy: '07R/25L' },
     R2_07R: { x: 392,  y: 272, rwy: '07R/25L' }, // DTHR 07R / INT TKOF 07R-S8
@@ -230,9 +230,10 @@ window.VVTS = window.VVTS || {};
     R2_S5:  { x: 1035, y: 272, rwy: '07R/25L' }, // ARP
     R2_S4:  { x: 1162, y: 272, rwy: '07R/25L' },
     R2_S3:  { x: 1272, y: 272, rwy: '07R/25L' }, // INT TKOF 25L - S3
-    R2_25L: { x: 1555, y: 272, rwy: '07R/25L' }, // S1 / 25L threshold
+    R2_25L: { x: 1520, y: 272, rwy: '07R/25L' }, // S1 / 25L entry
+    R2_1E:  { x: 1555, y: 272, rwy: '07R/25L' }, // 1E outer / 25L threshold entry
 
-    // --- Runway Holding Points from South (y = 304, NO H_S2!) ---
+    // --- Runway Holding Points from South (y = 304, NO H_S2! S1 & 1E side-by-side 72px apart) ---
     H_S10:  { x: 106,  y: 304, hold: '07R/25L', label: 'S10', angleDeg: 90,  mandatory: '07R' },
     H_S9:   { x: 212,  y: 304, hold: '07R/25L', label: 'S9',  angleDeg: 90,  mandatory: '07R' },
     H_S8:   { x: 392,  y: 304, hold: '07R/25L', label: 'S8',  angleDeg: 90,  mandatory: '07R-25L' },
@@ -241,9 +242,10 @@ window.VVTS = window.VVTS || {};
     H_S5:   { x: 1016, y: 304, hold: '07R/25L', label: 'S5',  angleDeg: 121, mandatory: '25L-07R' },
     H_S4:   { x: 1142, y: 304, hold: '07R/25L', label: 'S4',  angleDeg: 122, mandatory: '25L-07R' },
     H_S3:   { x: 1308, y: 304, hold: '07R/25L', label: 'S3',  angleDeg: 41,  mandatory: '25L' },
-    H_S1:   { x: 1555, y: 304, hold: '07R/25L', label: 'S1',  angleDeg: 90,  mandatory: '25L' },
+    H_S1:   { x: 1540, y: 304, hold: '07R/25L', label: 'S1',  angleDeg: 90,  mandatory: '25L' },
+    H_1E:   { x: 1612, y: 304, hold: '07R/25L', label: '1E',  angleDeg: 90,  mandatory: '25L' },
 
-    // --- Main Parallel Taxiway S (y = 336, direct S_3 -> S_1, NO S_2!) ---
+    // --- Main Parallel Taxiway S (y = 336, continuous S_10 -> S_1, NO S_2!) ---
     S_10:   { x: 106,  y: 336, gnd: 'GND1' },
     S_9:    { x: 212,  y: 336, gnd: 'GND1' },
     S_8:    { x: 392,  y: 336, gnd: 'GND1' },
@@ -253,9 +255,12 @@ window.VVTS = window.VVTS || {};
     S_5:    { x: 996,  y: 336, gnd: 'GND2' }, // GND 1 / GND 2 sector edge
     S_4:    { x: 1122, y: 336, gnd: 'GND2' },
     S_3:    { x: 1345, y: 336, gnd: 'GND2' },
-    S_1:    { x: 1555, y: 336, gnd: 'GND2' },
+    S_3T:   { x: 1405, y: 336, gnd: 'GND2' },
+    S_2T:   { x: 1455, y: 336, gnd: 'GND2' },
+    S_1T:   { x: 1495, y: 336, gnd: 'GND2' },
+    S_1:    { x: 1540, y: 336, gnd: 'GND2' },
 
-    // --- Secondary Parallel Taxiway V (y = 404, NO V_2!) ---
+    // --- Secondary Parallel Taxiway V (sweeps diagonally NE into 1E beside S1!) ---
     V_10:   { x: 155,  y: 404, gnd: 'GND1' },
     V_9:    { x: 228,  y: 404, gnd: 'GND1' },
     V_8:    { x: 445,  y: 404, gnd: 'GND1' },
@@ -265,8 +270,11 @@ window.VVTS = window.VVTS || {};
     V_5:    { x: 976,  y: 404, gnd: 'GND2' },
     V_4:    { x: 1106, y: 404, gnd: 'GND2' },
     V_3:    { x: 1345, y: 404, gnd: 'GND2' },
-    V_E1:   { x: 1485, y: 404, gnd: 'GND2' },
-    VAECO_T:{ x: 1635, y: 404, gnd: 'GND2' },
+    V_3T:   { x: 1365, y: 404, gnd: 'GND2' },
+    V_2T:   { x: 1420, y: 400, gnd: 'GND2' },
+    V_1T:   { x: 1470, y: 384, gnd: 'GND2' },
+    V_E1:   { x: 1545, y: 362, gnd: 'GND2' },
+    E1_TURN:{ x: 1612, y: 344, gnd: 'GND2' },
 
     // --- T3 Apron Taxilane Y (y = 466, GND 1) ---
     Y_T3W:  { x: 420,  y: 466, gnd: 'GND1' },
@@ -303,23 +311,28 @@ window.VVTS = window.VVTS || {};
     '3':    { x: 844,  y: 660, gate: true, terminal: 'CARGO', gnd: 'GND2', code: 'E',   noseDeg: -155 },
     '5':    { x: 814,  y: 724, gate: true, terminal: 'CARGO', gnd: 'GND2', code: 'C/E', noseDeg: -155 },
 
-    // --- T2 International Apron Taxilane (GND 2, VDGS) ---
-    T2_N:   { x: 1180, y: 456, gnd: 'GND2' },
-    T2_A:   { x: 1210, y: 472, gnd: 'GND2' },
-    T2_B:   { x: 1295, y: 472, gnd: 'GND2' },
-    T2_C:   { x: 1380, y: 472, gnd: 'GND2' },
-    T2_D:   { x: 1465, y: 472, gnd: 'GND2' },
+    // --- T2 International Apron Taxilane (GND 2, VDGS — compact leaving gap before VAECO) ---
+    T2_N:   { x: 1170, y: 456, gnd: 'GND2' },
+    T2_A:   { x: 1190, y: 468, gnd: 'GND2' },
+    T2_B:   { x: 1265, y: 468, gnd: 'GND2' },
+    T2_C:   { x: 1340, y: 468, gnd: 'GND2' },
+    T2_D:   { x: 1415, y: 468, gnd: 'GND2' },
 
     // --- T2 VDGS Contact Stands (12..20) ---
-    '12':   { x: 1210, y: 532, gate: true, terminal: 'T2', gnd: 'GND2', code: 'E',   vdgs: true, noseDeg: 90 },
-    '15':   { x: 1295, y: 532, gate: true, terminal: 'T2', gnd: 'GND2', code: 'C/E', vdgs: true, noseDeg: 90 },
-    '18':   { x: 1380, y: 532, gate: true, terminal: 'T2', gnd: 'GND2', code: 'E',   vdgs: true, noseDeg: 90 },
-    '20':   { x: 1465, y: 532, gate: true, terminal: 'T2', gnd: 'GND2', code: 'E',   vdgs: true, noseDeg: 90 },
+    '12':   { x: 1190, y: 528, gate: true, terminal: 'T2', gnd: 'GND2', code: 'E',   vdgs: true, noseDeg: 90 },
+    '15':   { x: 1265, y: 528, gate: true, terminal: 'T2', gnd: 'GND2', code: 'C/E', vdgs: true, noseDeg: 90 },
+    '18':   { x: 1340, y: 528, gate: true, terminal: 'T2', gnd: 'GND2', code: 'E',   vdgs: true, noseDeg: 90 },
+    '20':   { x: 1415, y: 528, gate: true, terminal: 'T2', gnd: 'GND2', code: 'E',   vdgs: true, noseDeg: 90 },
 
-    // --- VAECO Maintenance Apron (PCR updated 2026-10-29-AIRAC) ---
-    '1H':   { x: 1665, y: 498, gate: true, terminal: 'VAECO', gnd: 'GND2', code: 'C', pcr: '300/R/A/W/T', noseDeg: 90 },
-    '2H':   { x: 1720, y: 498, gate: true, terminal: 'VAECO', gnd: 'GND2', code: 'C', pcr: '300/R/A/W/T', noseDeg: 90 },
-    '3H':   { x: 1775, y: 498, gate: true, terminal: 'VAECO', gnd: 'GND2', code: 'C', pcr: '300/R/A/W/T', noseDeg: 90 }
+    // --- Relocated VAECO Maintenance Taxilane & Stands (flush next to T2, straight pushback!) ---
+    Y_1H:   { x: 1495, y: 448, gnd: 'GND2' },
+    Y_2H:   { x: 1538, y: 448, gnd: 'GND2' },
+    Y_3H:   { x: 1581, y: 448, gnd: 'GND2' },
+    Y_6H:   { x: 1624, y: 448, gnd: 'GND2' },
+    '1H':   { x: 1495, y: 508, gate: true, terminal: 'VAECO', gnd: 'GND2', code: 'C', pcr: '300/R/A/W/T', noseDeg: 90 },
+    '2H':   { x: 1538, y: 508, gate: true, terminal: 'VAECO', gnd: 'GND2', code: 'C', pcr: '300/R/A/W/T', noseDeg: 90 },
+    '3H':   { x: 1581, y: 508, gate: true, terminal: 'VAECO', gnd: 'GND2', code: 'C', pcr: '300/R/A/W/T', noseDeg: 90 },
+    '6H':   { x: 1624, y: 508, gate: true, terminal: 'VAECO', gnd: 'GND2', code: 'C', pcr: '370/R/B/W/T', noseDeg: 90 }
   };
 
   // [nodeA, nodeB, taxiwayName] — ZERO S2 edges!
@@ -339,12 +352,12 @@ window.VVTS = window.VVTS || {};
     ['R1_P1', 'P1_MID', 'P1'], ['P1_MID', 'HP_P1', 'P1'], ['HP_P1', 'R2_S4', 'P1'],
     ['P1_MID', 'HP_P3', 'P3'], ['HP_P3', 'R2_S3', 'P3'],
 
-    // South Runway 07R/25L (direct R2_S3 -> R2_25L)
+    // South Runway 07R/25L (dual S1 + 1E threshold entries)
     ['R2_S10', 'R2_S9', '07R/25L'], ['R2_S9', 'R2_07R', '07R/25L'], ['R2_07R', 'R2_S7', '07R/25L'],
     ['R2_S7', 'R2_S6', '07R/25L'], ['R2_S6', 'R2_S5', '07R/25L'], ['R2_S5', 'R2_S4', '07R/25L'],
-    ['R2_S4', 'R2_S3', '07R/25L'], ['R2_S3', 'R2_25L', '07R/25L'],
+    ['R2_S4', 'R2_S3', '07R/25L'], ['R2_S3', 'R2_25L', '07R/25L'], ['R2_25L', 'R2_1E', '07R/25L'],
 
-    // Runway-to-S Connectors S10, S9, S8, S7, S6, S5, S4, S3, S1
+    // Runway-to-S Connectors S10, S9, S8, S7, S6, S5, S4, S3, S1 & 1E
     ['R2_S10', 'H_S10', 'S10'], ['H_S10', 'S_10', 'S10'],
     ['R2_S9',  'H_S9',  'S9'],  ['H_S9',  'S_9',  'S9'],
     ['R2_07R', 'H_S8',  'S8'],  ['H_S8',  'S_8',  'S8'],
@@ -354,22 +367,25 @@ window.VVTS = window.VVTS || {};
     ['R2_S4',  'H_S4',  'S4'],  ['H_S4',  'S_4',  'S4'],
     ['R2_S3',  'H_S3',  'S3'],  ['H_S3',  'S_3',  'S3'],
     ['R2_25L', 'H_S1',  'S1'],  ['H_S1',  'S_1',  'S1'],
+    ['R2_1E',  'H_1E',  '1E'],  ['H_1E',  'E1_TURN', '1E'],
 
-    // Parallel TWY S (Full length, direct S_3 -> S_1)
+    // Parallel TWY S (Full length, S_3 -> S_3T -> S_2T -> S_1T -> S_1)
     ['S_10', 'S_9', 'S'], ['S_9', 'S_8', 'S'], ['S_8', 'S_7W', 'S'], ['S_7W', 'S_7', 'S'],
     ['S_7', 'S_6', 'S'], ['S_6', 'S_5', 'S'], ['S_5', 'S_4', 'S'], ['S_4', 'S_3', 'S'],
-    ['S_3', 'S_1', 'S'],
+    ['S_3', 'S_3T', 'S'], ['S_3T', 'S_2T', 'S'], ['S_2T', 'S_1T', 'S'], ['S_1T', 'S_1', 'S'],
 
-    // Connectors S <-> V
+    // Connectors S <-> V (including curved oval 3T, 2T, 1T & S1 inner merge!)
     ['S_10', 'V_10', 'S10'], ['S_9', 'V_9', 'S9'], ['S_8', 'V_8', 'S8'],
     ['S_7W', 'V_7W', 'Y7'], ['S_7', 'V_7', 'S7'], ['S_6', 'V_6', 'S6'],
     ['S_5', 'V_5', 'S5'], ['S_4', 'V_4', 'S4'], ['S_3', 'V_3', 'S3'],
+    ['S_3T', 'V_3T', '3T'], ['S_2T', 'V_2T', '2T'], ['S_1T', 'V_1T', '1T'],
     ['S_1', 'V_E1', 'S1'],
 
-    // Parallel TWY V & V1 (direct V_3 -> V_E1)
+    // Parallel TWY V & V1 sweeping NE into outer 1E bypass
     ['V_10', 'V_9', 'V'], ['V_9', 'V_8', 'V'], ['V_8', 'V_7W', 'V'], ['V_7W', 'V_7', 'V'],
     ['V_7', 'V_6', 'V1'], ['V_6', 'V_5', 'V'], ['V_5', 'V_4', 'V'], ['V_4', 'V_3', 'V'],
-    ['V_3', 'V_E1', 'V'], ['V_E1', 'VAECO_T', 'V'],
+    ['V_3', 'V_3T', 'V'], ['V_3T', 'V_2T', 'V'], ['V_2T', 'V_1T', 'V'], ['V_1T', 'V_E1', 'V'],
+    ['V_E1', 'E1_TURN', '1E'],
 
     // T3 Apron Taxilane Y, Y3–Y8
     ['V_8', 'Y_T3W', 'Y8'], ['Y_T3W', 'Y_71', 'Y'], ['Y_71', 'Y_73', 'Y'], ['Y_73', 'Y_75', 'Y'],
@@ -384,22 +400,24 @@ window.VVTS = window.VVTS || {};
     ['T1_A', '25', 'Y1'], ['T1_B', '29', 'Y1'], ['T1_C', '33', 'Y1'], ['T1_S', '37', 'Y1'],
     ['T1_A', '1', 'Y1'], ['T1_B', '3', 'Y1'], ['T1_C', '5', 'Y1'],
 
-    // T2 International Apron
+    // T2 International Apron (non-crossing vertical exits to V)
     ['V_4', 'T2_N', 'Y'], ['V_3', 'T2_N', 'S3'], ['T2_N', 'T2_A', 'Y'],
     ['T2_A', 'T2_B', 'Y'], ['T2_B', 'T2_C', 'Y'], ['T2_C', 'T2_D', 'Y'],
-    ['V_E1', 'T2_C', 'Y2'], ['V_E1', 'T2_D', 'Y2'],
+    ['V_3', 'T2_C', 'Y2'], ['V_2T', 'T2_D', 'Y2'],
     ['T2_A', '12', 'Y'], ['T2_B', '15', 'Y'], ['T2_C', '18', 'Y'], ['T2_D', '20', 'Y'],
 
-    // VAECO Maintenance Apron
-    ['VAECO_T', '1H', 'Y'], ['VAECO_T', '2H', 'Y'], ['VAECO_T', '3H', 'Y']
+    // Relocated VAECO Maintenance Apron (flush east of T2, 3 clean parallel links to V / 1E)
+    ['T2_D', 'Y_1H', 'Y'], ['Y_1H', 'Y_2H', 'Y'], ['Y_2H', 'Y_3H', 'Y'], ['Y_3H', 'Y_6H', 'Y'],
+    ['Y_1H', 'V_1T', 'Y2'], ['Y_2H', 'V_E1', 'Y2'], ['Y_6H', 'E1_TURN', 'Y2'],
+    ['Y_1H', '1H', 'Y'], ['Y_2H', '2H', 'Y'], ['Y_3H', '3H', 'Y'], ['Y_6H', '6H', 'Y']
   ];
 
   // 6. Single Source of Truth Taxiway Ribbons (consumed identically by 2D & 3D!)
   // Widths proportional to official VATM table: S1=95m, S5=45m, V1=38m, P/S/V=23m, Y=15m
   const TAXIWAY_RIBBONS = [
     // Main Parallel Spines
-    { id: 'TWY_S',     twy: 'S',  widthPx: 22, ilsExit: false, mainLine: true,  pts: sampleLine([106, 336], [1555, 336], 16) },
-    { id: 'TWY_V',     twy: 'V',  widthPx: 15, ilsExit: false, mainLine: true,  pts: sampleLine([155, 404], [1635, 404], 16) },
+    { id: 'TWY_S',     twy: 'S',  widthPx: 22, ilsExit: false, mainLine: true,  pts: sampleLine([106, 336], [1495, 336], 16) },
+    { id: 'TWY_V',     twy: 'V',  widthPx: 15, ilsExit: false, mainLine: true,  pts: sampleLine([155, 404], [1365, 404], 14) },
     { id: 'TWY_V1',    twy: 'V1', widthPx: 19, ilsExit: false, mainLine: true,  pts: sampleLine([638, 404], [912, 404], 6) },
     { id: 'P4_SPINE',  twy: 'P4', widthPx: 13, ilsExit: false, mainLine: true,  pts: sampleLine([132, 210], [510, 210], 8) },
     { id: 'P3_SPINE',  twy: 'P3', widthPx: 13, ilsExit: false, mainLine: true,  pts: sampleLine([968, 210], [1268, 210], 8) },
@@ -434,9 +452,13 @@ window.VVTS = window.VVTS || {};
     { id: 'S4_MAIN',   twy: 'S4',  widthPx: 13, ilsExit: true,  mainLine: false, pts: chainPts(sampleLine([1162, 272], [1122, 336], 4), sampleLine([1122, 336], [1106, 404], 4)) },
     { id: 'S3_RET',    twy: 'S3',  widthPx: 13, ilsExit: true,  mainLine: false, pts: sampleQuad([1272, 272], [1308, 304], [1345, 336]) },
     { id: 'S3_SOUTH',  twy: 'S3',  widthPx: 12, ilsExit: false, mainLine: false, pts: sampleLine([1345, 336], [1345, 404], 4) },
-    { id: 'S1_MAIN',   twy: 'S1',  widthPx: 26, ilsExit: true,  mainLine: false, pts: sampleLine([1555, 272], [1555, 336], 4) },
-    { id: 'S1_SW_ARC', twy: 'S1',  widthPx: 18, ilsExit: false, mainLine: false, pts: sampleQuad([1555, 336], [1555, 404], [1485, 404], CURVE_CFG.filletSteps) },
-    { id: 'S1_FIL_W',  twy: 'S1',  widthPx: 14, ilsExit: false, mainLine: false, pts: sampleQuad([1555, 336], [1515, 336], [1485, 336], 6) }
+    { id: 'S1_CURVE',  twy: 'S1', widthPx: 22, ilsExit: true,  mainLine: false, pts: chainPts(sampleQuad([1495, 336], [1540, 336], [1540, 304], 10), sampleQuad([1540, 304], [1540, 282], [1520, 272], 10)) },
+    { id: 'V_TO_S1',   twy: 'S1', widthPx: 14, ilsExit: false, mainLine: false, pts: sampleQuad([1545, 362], [1542, 342], [1529, 328], 6) },
+    { id: 'TWY_V_EAST',twy: 'V',  widthPx: 15, ilsExit: false, mainLine: true,  pts: chainPts(sampleQuad([1365, 404], [1395, 404], [1420, 400], 6), sampleQuad([1420, 400], [1448, 394], [1470, 384], 6), sampleLine([1470, 384], [1545, 362], 6), sampleQuad([1545, 362], [1588, 352], [1612, 344], 6)) },
+    { id: 'E1_CURVE',  twy: '1E', widthPx: 16, ilsExit: true,  mainLine: false, pts: chainPts(sampleLine([1612, 344], [1612, 304], 4), sampleQuad([1612, 304], [1612, 278], [1555, 272], 10)) },
+    { id: 'TXL_3T',    twy: '3T', widthPx: 11, ilsExit: false, mainLine: false, pts: sampleQuad([1365, 404], [1378, 362], [1405, 336], 8) },
+    { id: 'TXL_2T',    twy: '2T', widthPx: 11, ilsExit: false, mainLine: false, pts: sampleQuad([1420, 400], [1434, 364], [1455, 336], 8) },
+    { id: 'TXL_1T',    twy: '1T', widthPx: 11, ilsExit: false, mainLine: false, pts: sampleQuad([1470, 384], [1482, 358], [1495, 336], 8) }
   ];
 
   // Auto-append Apron Taxilanes (Y, Y1–Y8, T2, VAECO) directly from EDGES so 2D/3D stay 100% synced!

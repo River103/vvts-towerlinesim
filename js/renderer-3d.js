@@ -731,8 +731,21 @@ window.VVTS = window.VVTS || {};
       scene.add(m);
     };
     addFlatRect(56, 424, 856, 170);   // Wide T3 + West Remote Apron (71–86, 77A–81A, 91–104B)
-    addFlatRect(1126, 424, 472, 168); // Wide T2 International Apron (VDGS 9–22)
-    addFlatRect(1620, 430, 225, 118); // Wide VAECO Apron (1H, 2H, 3H, 6H)
+
+    // Unified T2 International + Relocated VAECO East Apron polygon (synced with 2D chart)
+    const eastShape = new THREE.Shape();
+    eastShape.moveTo(1126, 424);
+    eastShape.lineTo(1470, 424);
+    eastShape.lineTo(1648, 376);
+    eastShape.lineTo(1656, 576);
+    eastShape.lineTo(1126, 592);
+    eastShape.closePath();
+    const eastMesh = new THREE.Mesh(new THREE.ShapeGeometry(eastShape), apronMat);
+    eastMesh.rotation.x = Math.PI / 2;
+    eastMesh.position.y = 0.14;
+    eastMesh.material.side = THREE.DoubleSide;
+    eastMesh.receiveShadow = true;
+    scene.add(eastMesh);
 
     // Wide Angled T1 & Cargo Apron polygon
     const t1Shape = new THREE.Shape();
@@ -748,11 +761,11 @@ window.VVTS = window.VVTS || {};
     t1Mesh.receiveShadow = true;
     scene.add(t1Mesh);
 
-    // Perimeter service road bordering aprons (x=66..1840)
+    // Perimeter service road bordering aprons (trimmed to x=1470 where East apron angles NE)
     const roadMat = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.88 });
-    const svcRoad = new THREE.Mesh(new THREE.PlaneGeometry(1774, 8), roadMat);
+    const svcRoad = new THREE.Mesh(new THREE.PlaneGeometry(1404, 8), roadMat);
     svcRoad.rotation.x = -Math.PI / 2;
-    svcRoad.position.set(953, 0.16, 424);
+    svcRoad.position.set(768, 0.16, 424);
     svcRoad.receiveShadow = true;
     scene.add(svcRoad);
   }
@@ -975,17 +988,17 @@ window.VVTS = window.VVTS || {};
       scene.add(jb);
     });
 
-    // T2 International Terminal (aligned to VDGS stands 12..20)
-    const t2Body = new THREE.Mesh(new THREE.BoxGeometry(410, 19, 44), wallMat);
-    t2Body.position.set(1375, 9.5, 593);
+    // T2 International Terminal (aligned to compact VDGS stands 12..20, clear of VAECO)
+    const t2Body = new THREE.Mesh(new THREE.BoxGeometry(304, 19, 42), wallMat);
+    t2Body.position.set(1304, 9.5, 592);
     t2Body.castShadow = true; t2Body.receiveShadow = true;
     scene.add(t2Body);
-    const t2Glass = new THREE.Mesh(new THREE.PlaneGeometry(398, 13), glassMat);
-    t2Glass.position.set(1375, 10, 570.8);
+    const t2Glass = new THREE.Mesh(new THREE.PlaneGeometry(294, 13), glassMat);
+    t2Glass.position.set(1304, 10, 570.8);
     t2Glass.rotation.y = Math.PI;
     scene.add(t2Glass);
-    const t2Roof = new THREE.Mesh(new THREE.BoxGeometry(422, 3.2, 52), new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.32, metalness: 0.48 }));
-    t2Roof.position.set(1375, 20.5, 593);
+    const t2Roof = new THREE.Mesh(new THREE.BoxGeometry(314, 3.2, 48), new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.32, metalness: 0.48 }));
+    t2Roof.position.set(1304, 20.5, 592);
     scene.add(t2Roof);
 
     // T1 Angled Concourse & Cargo Hangar
@@ -1001,9 +1014,9 @@ window.VVTS = window.VVTS || {};
     cargo.castShadow = true;
     scene.add(cargo);
 
-    // VAECO Maintenance Hangars (behind 1H, 2H, 3H, 6H)
-    const vaeco = new THREE.Mesh(new THREE.BoxGeometry(192, 16, 30), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.35 }));
-    vaeco.position.set(1734, 8, 551);
+    // Relocated VAECO Maintenance Hangars (behind 1H, 2H, 3H, 6H, flush east of T2)
+    const vaeco = new THREE.Mesh(new THREE.BoxGeometry(168, 16, 28), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.35 }));
+    vaeco.position.set(1562, 8, 558);
     vaeco.castShadow = true;
     scene.add(vaeco);
 
@@ -1030,7 +1043,7 @@ window.VVTS = window.VVTS || {};
     const glowMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.14, depthWrite: false });
     [
       [490, 540], [670, 540], [835, 540],
-      [1210, 548], [1380, 548], [858, 632], [1700, 520]
+      [1210, 548], [1380, 548], [858, 632], [1562, 520]
     ].forEach(([mx, mz]) => {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.85, 28, 6), poleMat);
       m.position.set(mx, 14, mz);
@@ -1045,7 +1058,7 @@ window.VVTS = window.VVTS || {};
 
     // Ground Support Vehicles (subtle fuel/tug silhouettes on aprons)
     const gseMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
-    [[605, 536], [680, 536], [1225, 538], [1395, 538], [856, 610], [1695, 514]].forEach(([gx, gz]) => {
+    [[605, 536], [680, 536], [1225, 538], [1395, 538], [856, 610], [1558, 514]].forEach(([gx, gz]) => {
       const v = new THREE.Mesh(new THREE.BoxGeometry(4.5, 2.2, 2.6), gseMat);
       v.position.set(gx, 1.1, gz);
       scene.add(v);

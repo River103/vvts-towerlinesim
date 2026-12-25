@@ -172,14 +172,16 @@ window.VVTS = window.VVTS || {};
     make('rect', { x: 56, y: 424, width: 856, height: 170, rx: 8, fill: P.apron, stroke: P.apronStroke, 'stroke-width': 1.2 }, layers.aprons);
     // T1 & Cargo Diagonal Angled Apron (1A, 1–8, 23–54)
     make('polygon', { points: '912,424 1110,424 1020,868 665,868', fill: P.apron, stroke: P.apronStroke, 'stroke-width': 1.2 }, layers.aprons);
-    // T2 International East Apron (VDGS 9–22)
-    make('rect', { x: 1126, y: 424, width: 472, height: 168, rx: 8, fill: P.apron, stroke: P.apronStroke, 'stroke-width': 1.2 }, layers.aprons);
-    // VAECO Maintenance Apron (1H, 2H, 3H, 6H)
-    make('rect', { x: 1620, y: 430, width: 225, height: 118, rx: 6, fill: P.apron, stroke: P.apronStroke, 'stroke-width': 1.2 }, layers.aprons);
+    // Unified T2 International + Relocated VAECO East Apron (flush with S1/1E, no detached island!)
+    make('polygon', { points: '1126,424 1470,424 1648,376 1656,576 1126,592', fill: P.apron, stroke: P.apronStroke, 'stroke-width': 1.2 }, layers.aprons);
 
     // Perimeter Service Road along apron north edge
     make('line', {
-      x1: 66, y1: 424, x2: 1840, y2: 424,
+      x1: 66, y1: 424, x2: 1470, y2: 424,
+      stroke: isAipLight() ? '#64748b' : '#475569', 'stroke-width': 3, 'stroke-dasharray': '6 5', opacity: 0.65
+    }, layers.aprons);
+    make('line', {
+      x1: 1470, y1: 424, x2: 1648, y2: 376,
       stroke: isAipLight() ? '#64748b' : '#475569', 'stroke-width': 3, 'stroke-dasharray': '6 5', opacity: 0.65
     }, layers.aprons);
 
@@ -399,18 +401,18 @@ window.VVTS = window.VVTS || {};
     make('polygon', { points: '1064,498 1118,524 1034,730 978,704', fill: P.bldgFill, stroke: '#38bdf8', 'stroke-width': 1.6 }, layers.buildings);
     text('DOM PAX T1', { x: 1051, y: 620, fill: P.bldgText, 'font-size': 11, 'font-weight': 800, 'text-anchor': 'middle', transform: 'rotate(-67, 1051, 620)' }, layers.buildings);
 
-    // INTL PAX TERMINAL T2 (East, widened to match 32px pitch of VDGS 9–22)
-    make('rect', { x: 1170, y: 572, width: 410, height: 42, rx: 4, fill: '#1e3a8a', stroke: '#60a5fa', 'stroke-width': 1.6 }, layers.buildings);
-    text('INTL PAX TERMINAL T2', { x: 1375, y: 590, fill: '#fff', 'font-size': 11, 'font-weight': 800, 'text-anchor': 'middle' }, layers.buildings);
-    text('VDGS STANDS 9–22 (32px pitch)', { x: 1375, y: 605, fill: '#bfdbfe', 'font-size': 8.5, 'font-weight': 700, 'text-anchor': 'middle' }, layers.buildings);
+    // INTL PAX TERMINAL T2 (East, compact 23px pitch leaving clean gap before VAECO)
+    make('rect', { x: 1152, y: 572, width: 304, height: 40, rx: 4, fill: '#1e3a8a', stroke: '#60a5fa', 'stroke-width': 1.6 }, layers.buildings);
+    text('INTL PAX TERMINAL T2', { x: 1304, y: 589, fill: '#fff', 'font-size': 10.5, 'font-weight': 800, 'text-anchor': 'middle' }, layers.buildings);
+    text('VDGS STANDS 9–22 (23px pitch)', { x: 1304, y: 604, fill: '#bfdbfe', 'font-size': 8.0, 'font-weight': 700, 'text-anchor': 'middle' }, layers.buildings);
 
     // CARGO TERMINAL (SW, shifted West clear of 47–54)
     make('polygon', { points: '691,574 764,608 681,786 609,753', fill: '#0c4a6e', stroke: '#38bdf8', 'stroke-width': 1.5 }, layers.buildings);
     text('CARGO TERMINAL', { x: 687, y: 684, fill: '#e0f2fe', 'font-size': 10, 'font-weight': 800, 'text-anchor': 'middle', transform: 'rotate(-65, 687, 684)' }, layers.buildings);
 
-    // APN (VAECO — 1H, 2H, 3H PCR 300 • 6H PCR 370)
-    make('rect', { x: 1638, y: 536, width: 192, height: 28, rx: 3, fill: P.bldgFill, stroke: '#94a3b8', 'stroke-width': 1.3 }, layers.buildings);
-    text('VAECO APN (1H–3H, 6H)', { x: 1734, y: 554, fill: P.bldgText, 'font-size': 9.2, 'font-weight': 800, 'text-anchor': 'middle' }, layers.buildings);
+    // APN (VAECO — 1H, 2H, 3H PCR 300 • 6H PCR 370, relocated flush east of T2)
+    make('rect', { x: 1478, y: 544, width: 168, height: 28, rx: 3, fill: P.bldgFill, stroke: '#14b8a6', 'stroke-width': 1.4 }, layers.buildings);
+    text('VAECO APN (1H–3H, 6H)', { x: 1562, y: 562, fill: P.bldgText, 'font-size': 8.6, 'font-weight': 800, 'text-anchor': 'middle' }, layers.buildings);
 
     // OLD TWR marker (per 2026-10-29-AIRAC near HS 4)
     const oldTwr = D.META.oldTowerCoords || { x: 992, y: 444 };
@@ -430,8 +432,9 @@ window.VVTS = window.VVTS || {};
       { x: 1208, y: 210, t: 'P3' }, { x: 1268, y: 210, t: 'P1' },
       { x: 106, y: 320, t: 'S10' }, { x: 212, y: 320, t: 'S9' }, { x: 392, y: 320, t: 'S8' },
       { x: 638, y: 320, t: 'S7' }, { x: 874, y: 320, t: 'S6' }, { x: 996, y: 320, t: 'S5' },
-      { x: 1122, y: 320, t: 'S4' }, { x: 1345, y: 320, t: 'S3' }, { x: 1555, y: 320, t: 'S1' },
-      { x: 525, y: 336, t: 'TWY S' }, { x: 1235, y: 336, t: 'TWY S' }, { x: 1450, y: 336, t: 'TWY S' },
+      { x: 1122, y: 320, t: 'S4' }, { x: 1345, y: 320, t: 'S3' }, { x: 1522, y: 318, t: 'S1' }, { x: 1630, y: 318, t: '1E' },
+      { x: 525, y: 336, t: 'TWY S' }, { x: 1235, y: 336, t: 'TWY S' }, { x: 1425, y: 326, t: 'TWY S' },
+      { x: 1384, y: 372, t: '3T' }, { x: 1436, y: 370, t: '2T' }, { x: 1484, y: 360, t: '1T' },
       { x: 330, y: 404, t: 'TWY V' }, { x: 775, y: 404, t: 'V1' }, { x: 1225, y: 404, t: 'TWY V' }
     ];
     signs.forEach(s => {
