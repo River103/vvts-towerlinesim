@@ -488,15 +488,17 @@ window.VVTS = window.VVTS || {};
       if (rwyBusy) {
         triggerRimcas(`RUNWAY INCURSION! Cấp phép cất cánh ${f.cs} trên RWY ${f.rwy} khi có tàu bay khác trên đường băng!`, 25);
       }
-      // Wake turbulence warning check!
+      // Wake turbulence warning check! (Applies to BOTH Medium & Light behind Heavy/Super!)
       const wt = wakeTimers[f.rwy];
-      if (wt && wt.secLeft > 0 && wt.wtc === 'H' && f.wtc === 'M') {
-        logRadio('ADVISORY', `CAUTION WAKE TURBULENCE! ${f.cs} (M) cất cánh sau ${wt.cs} (H) chưa đủ 120s (còn ${Math.ceil(wt.secLeft)}s).`, 'warn');
+      if (wt && wt.secLeft > 0 && (wt.wtc === 'H' || wt.wtc === 'J') && (f.wtc === 'M' || f.wtc === 'L')) {
+        logRadio('ADVISORY', `CAUTION WAKE TURBULENCE! ${f.cs} (${f.wtc}) cất cánh sau ${wt.cs} (${wt.wtc}) chưa đủ 120s (còn ${Math.ceil(wt.secLeft)}s).`, 'warn');
         safetyScore = Math.max(0, safetyScore - 5);
         updateStats();
       }
-      if (f.wtc === 'H') {
-        wakeTimers[f.rwy] = { cs: f.cs, wtc: 'H', secLeft: 120 };
+      if (f.wtc === 'H' || f.wtc === 'J') {
+        wakeTimers[f.rwy] = { cs: f.cs, type: f.ac, wtc: f.wtc, secLeft: 120 };
+      } else {
+        wakeTimers[f.rwy] = { cs: f.cs, type: f.ac, wtc: f.wtc, secLeft: 25 };
       }
       const startN = windDir === '25' ? 'R2_25L' : 'R2_07R';
       const endN = windDir === '25' ? 'R2_S10' : 'R2_25L';
@@ -606,9 +608,16 @@ window.VVTS = window.VVTS || {};
     const dir = windDir === '25' ? -1 : 1;
     return flights.some(f => {
       if (f.id === excludeId) return false;
-      if (f.state === 'AIRBORNE' || f.state === 'GOAROUND' || f.state === 'APPROACH') return false;
+      if (f.state === 'GOAROUND' || f.state === 'APPROACH') return false;
+      // An AIRBORNE departure still over the runway corridor (< 1000 ft) keeps 07R/25L busy!
+      if (f.state === 'AIRBORNE') {
+        if (rwyId === '07R/25L' && (f.altFt || 0) < 1000 && f.x >= rwy.xStart - 160 && f.x <= rwy.xEnd + 160) {
+          return true;
+        }
+        return false;
+      }
       const onRwy = Math.abs(f.y - rwy.y) < 20 && f.x >= rwy.xStart - 10 && f.x <= rwy.xEnd + 10;
-      const committedDepRwy = (rwyId === '07R/25L') && (f.state === 'LINEUP' || f.state === 'TAKEOFF' || f.state === 'CROSSING');
+      const committedDepRwy = (rwyId === '07R/25L') && (f.state === 'LINEUP' || f.state === 'TAKEOFF' || (f.state === 'CROSSING' && Math.abs(f.y - rwy.y) < 34));
       const committedArrRwy = (rwyId === '07L/25R') && (f.state === 'LANDING_ROLL');
       if (!onRwy && !committedDepRwy && !committedArrRwy) return false;
       if (crossingX !== null) {
@@ -833,7 +842,8 @@ window.VVTS = window.VVTS || {};
           const dirY = dist > 0.001 ? dy / dist : 0;
 
           // Check if ANY other ground aircraft is ahead with WTC-aware spacing & right-of-way yield
-          const blocker = (f.state === 'TAXI_OUT' || f.state === 'TAXI_IN' || f.state === 'LINEUP')
+          // Note: LINEUP & CROSSING have exclusive ATC runway clearance so they never snag on adjacent HOLD_RWY bars!
+          const blocker = (f.state === 'TAXI_OUT' || f.state === 'TAXI_IN')
             ? findAircraftAhead(f, dirX, dirY)
             : null;
 
@@ -1246,16 +1256,26 @@ window.VVTS = window.VVTS || {};
       }
     }
     else if (f.state === 'HOLD_CROSS') {
-      if (!isRunwayOccupied('07R/25L', f.id, { crossingX: f.x })) acted = executeCommand({ type: 'CROSS_RWY', flightId: f.id }, true);
+      const atCrossBar = !f.waypoints || f.wpIdx >= f.waypoints.length || Math.abs(f.y - 242) < 16;
+      if (atCrossBar && !isRunwayOccupied('07R/25L', f.id, { crossingX: f.x })) {
+        acted = executeCommand({ type: 'CROSS_RWY', flightId: f.id }, true);
+      }
     }
     else if (f.state === 'HOLD_RWY') {
-      const anyCrossWaiting = flights.some(o => o.state === 'HOLD_CROSS');
-      const anyDepActive = flights.some(o => o.id !== f.id && (o.state === 'LINEUP' || o.state === 'TAKEOFF' || o.state === 'CROSSING'));
+      const anyCrossWaiting = flights.some(o => o.state === 'HOLD_CROSS' && (!o.waypoints || o.wpIdx >= o.waypoints.length || Math.abs(o.y - 242) < 16));
+      const anyDepActive = flights.some(o => o.id !== f.id && (
+        o.state === 'LINEUP' || o.state === 'TAKEOFF' ||
+        (o.state === 'AIRBORNE' && (o.altFt || 0) < 1000) ||
+        (o.state === 'CROSSING' && Math.abs(o.y - 272) < 34)
+      ));
       const rwyBusy = isRunwayOccupied('07R/25L', f.id);
       if (!rwyBusy && !anyCrossWaiting && !anyDepActive) {
         const wt = wakeTimers[f.rwy];
-        const wakeOk = !(wt && wt.secLeft > 0 && wt.wtc === 'H' && f.wtc === 'M');
-        if (wakeOk) acted = executeCommand({ type: 'TAKEOFF', flightId: f.id }, true);
+        const heavyWakeBlock = wt && wt.secLeft > 0 && (wt.wtc === 'H' || wt.wtc === 'J') && (f.wtc === 'M' || f.wtc === 'L');
+        const minDepGapBlock = wt && ((wt.wtc === 'H' || wt.wtc === 'J') ? wt.secLeft > 95 : wt.secLeft > 0);
+        if (!heavyWakeBlock && !minDepGapBlock) {
+          acted = executeCommand({ type: 'TAKEOFF', flightId: f.id }, true);
+        }
       }
     }
     else if (f.state === 'LINEUP' && !f.clearedTakeoff) {
