@@ -393,13 +393,10 @@ window.VVTS = window.VVTS || {};
           f.phaseText = `Lăn về bãi ${targetStand} (${route.taxiways.join(', ') || 'Y'})`;
         }
       } else {
-        // Outbound Taxi to Runway Hold Bar (supports INT TKOF S3/S8 + dual S1 / 1E threshold lanes!)
+        // Outbound Taxi to Runway Hold Bar (supports INT TKOF S3/S8 + VAECO -> 1E, all others -> S1!)
         let holdNode = windDir === '25' ? 'H_S1' : 'H_S8';
-        if (windDir === '25' && !cmd.intersection) {
-          const s1Busy = flights.some(o => o.id !== f.id && o.holdTargetNode === 'H_S1' && (o.state === 'HOLD_RWY' || o.state === 'TAXI_OUT'));
-          if (f.terminal === 'VAECO' || ((f.gate === '18' || f.gate === '20') && s1Busy)) {
-            holdNode = 'H_1E';
-          }
+        if (windDir === '25' && !cmd.intersection && f.terminal === 'VAECO') {
+          holdNode = 'H_1E';
         }
         if (cmd.intersection && data.NODES['H_' + cmd.intersection]) {
           holdNode = 'H_' + cmd.intersection;
