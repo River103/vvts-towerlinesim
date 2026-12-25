@@ -622,7 +622,7 @@ window.VVTS = window.VVTS || {};
     VAG: { name: 'Vietravel Airlines', telephony: 'Vietravel', cat: 'DOM', ac: ['A321', 'A320'] },
     PIC: { name: 'Pacific Airlines', telephony: 'Pacific', cat: 'DOM', ac: ['A320', 'A321'] },
     VSV: { name: 'VASCO', telephony: 'Vasco Air', cat: 'DOM', ac: ['AT72'] },
-    SPA: { name: 'Sun PhuQuoc Airways', telephony: 'Sun PhuQuoc', cat: 'DOM', ac: ['A321', 'A320'] },
+    SPA: { name: 'Sun PhuQuoc Airways', telephony: 'Sun PhuQuoc', cat: 'DOM', ac: ['A321', 'A320', 'A333'] },
 
     // --- International: Southeast Asia (16) ---
     SIA: { name: 'Singapore Airlines', telephony: 'Singapore', cat: 'INTL', ac: ['B78X', 'B789', 'A359', 'B738'] },
