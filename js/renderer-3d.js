@@ -618,7 +618,7 @@ window.VVTS = window.VVTS || {};
     }
     const sGeo = new THREE.BufferGeometry();
     sGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-    const sMat = new THREE.PointsMaterial({ color: 0xe2e8f0, size: 18, sizeAttenuation: false, transparent: true, opacity: 0.78, fog: false, depthWrite: false });
+    const sMat = new THREE.PointsMaterial({ map: spriteGlowTex, color: 0xe2e8f0, size: 3.4, sizeAttenuation: false, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, fog: false, depthWrite: false });
     starsPoints = new THREE.Points(sGeo, sMat);
     starsPoints.frustumCulled = false;
     starsPoints.visible = false;

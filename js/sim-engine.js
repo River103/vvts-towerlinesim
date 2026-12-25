@@ -636,15 +636,20 @@ window.VVTS = window.VVTS || {};
       });
       renderWakeBanner();
 
-      // Auto-spawn traffic calmly (like real-life pacing at 1x speed)
+      // Auto-spawn traffic continuously at realistic VVTS pacing (keeps airport alive with no manual click!)
       const sc = D().SCENARIOS[currentScenario];
       if (sc && currentScenario !== 'guided') {
         autoSpawnTimer += dt;
-        const maxActive = currentScenario === 'peak' ? 14 : 11;
-        const interval = currentScenario === 'peak' ? 75 : (currentScenario === 'night_cargo' ? 95 : 105);
+        const maxActive = currentScenario === 'peak' ? 16 : (currentScenario === 'night_cargo' ? 10 : 12);
+        const minActive = currentScenario === 'peak' ? 10 : (currentScenario === 'night_cargo' ? 6 : 8);
+        const baseInterval = currentScenario === 'peak' ? 32 : (currentScenario === 'night_cargo' ? 38 : 42);
+        const interval = flights.length < minActive ? 8 : baseInterval;
         if (autoSpawnTimer >= interval && flights.length < maxActive) {
           autoSpawnTimer = 0;
-          spawnRandomFlight({ onlyCargoOrHeavy: currentScenario === 'night_cargo' });
+          const activeDeps = flights.filter(fl => fl.kind === 'DEP').length;
+          const activeArrs = flights.filter(fl => fl.kind === 'ARR').length;
+          const wantKind = activeDeps < activeArrs ? 'DEP' : (Math.random() < 0.45 ? 'ARR' : 'DEP');
+          spawnRandomFlight({ kind: wantKind, onlyCargoOrHeavy: currentScenario === 'night_cargo' });
         }
       }
     }
@@ -656,11 +661,11 @@ window.VVTS = window.VVTS || {};
     flights.forEach(f => {
       if (dt === 0) return;
 
-      // Single-position AI auto-assist at calm real-life cadence (9s between AI calls)
+      // Single-position AI auto-assist keeps departures/arrivals flowing realistically
       if (activePosition !== 'ALL' && f.freq !== activePosition && currentScenario !== 'guided') {
         if (aiGlobalCooldown <= 0) {
           const acted = runAiAssist(f);
-          if (acted) aiGlobalCooldown = 9.0;
+          if (acted) aiGlobalCooldown = 4.5;
         }
       }
 
