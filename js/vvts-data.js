@@ -205,7 +205,7 @@ window.VVTS = window.VVTS || {};
     // --- Inter-runway spine (y = 210) & curved exit waypoints ---
     P6_MID: { x: 132,  y: 210 },
     P4_W:   { x: 212,  y: 210 },
-    P5_ARC: { x: 422,  y: 186 },
+    P5_ARC: { x: 424,  y: 178 },
     P5_JCT: { x: 392,  y: 210 },
     P4_E:   { x: 510,  y: 210 },
     P3_W:   { x: 968,  y: 210 },
@@ -466,15 +466,27 @@ window.VVTS = window.VVTS || {};
     { id: 'N1_US',       from: [1322, 148], to: [1342, 112], label: 'N1 U/S', xPos: [1335, 124] }
   ];
 
-  // 8. Landing Rollout Exit Config (follows smooth curved waypoints onto HP_P*)
+  // 8. Landing Rollout Exit Config (exitPath sampled identically to TAXIWAY_RIBBONS yellow centerlines!)
   const EXIT_CONFIG = {
     '25': {
-      heavy:  { exitX: 206, hpNode: 'HP_P6', label: 'P6', crossS: 'S_10', viaNodes: ['P6_MID', 'HP_P6'] },
-      normal: { exitX: 495, hpNode: 'HP_P5', label: 'P5', crossS: 'S_8',  viaNodes: ['P5_ARC', 'P5_JCT', 'HP_P5'] }
+      heavy:  {
+        exitX: 206, hpNode: 'HP_P6', label: 'P6', crossS: 'S_10', viaNodes: ['P6_MID', 'HP_P6'],
+        exitPath: chainPts(sampleQuad([206, 148], [142, 174], [132, 210]), sampleLine([132, 210], [118, 242], 4))
+      },
+      normal: {
+        exitX: 495, hpNode: 'HP_P5', label: 'P5', crossS: 'S_8',  viaNodes: ['P5_ARC', 'P5_JCT', 'HP_P5'],
+        exitPath: chainPts(sampleQuad([495, 148], [404, 176], [392, 210]), sampleLine([392, 210], [392, 242], 4))
+      }
     },
     '07': {
-      heavy:  { exitX: 1162, hpNode: 'HP_P2', label: 'P2',    crossS: 'S_5', viaNodes: ['P2_JCT', 'HP_P2'] },
-      normal: { exitX: 870,  hpNode: 'HP_P2', label: 'P3/P2', crossS: 'S_5', viaNodes: ['P3_W', 'P2_JCT', 'HP_P2'] }
+      heavy:  {
+        exitX: 1162, hpNode: 'HP_P2', label: 'P2',    crossS: 'S_5', viaNodes: ['P2_JCT', 'HP_P2'],
+        exitPath: chainPts(sampleLine([1162, 148], [1092, 210], 4), sampleLine([1092, 210], [1062, 242], 4))
+      },
+      normal: {
+        exitX: 870,  hpNode: 'HP_P2', label: 'P3/P2', crossS: 'S_5', viaNodes: ['P3_W', 'P2_JCT', 'HP_P2'],
+        exitPath: chainPts(sampleQuad([870, 148], [918, 210], [968, 210]), sampleLine([968, 210], [1092, 210], 4), sampleLine([1092, 210], [1062, 242], 4))
+      }
     }
   };
 

@@ -731,9 +731,21 @@ window.VVTS = window.VVTS || {};
         f.x += dir * speedPx * dt;
 
         if ((windDir === '25' && f.x <= exitX) || (windDir === '07' && f.x >= exitX)) {
+          // Snap exactly onto the runway exit turn-off point so we never overshoot off the RET centerline
+          f.x = exitX;
+          f.y = arrRwy.y;
           f.state = 'HOLD_CROSS';
-          f.waypoints = ex.viaNodes ? [...ex.viaNodes] : [ex.hpNode];
-          f.wpIdx = 0;
+          if (ex.exitPath && ex.exitPath.length >= 2) {
+            f.waypoints = [ex.hpNode];
+            f.wpIdx = 0;
+            f._subForWp = 0;
+            f._subForId = ex.hpNode;
+            f._subPts = ex.exitPath.slice(1).map(([px, py]) => ({ x: px, y: py }));
+          } else {
+            f.waypoints = ex.viaNodes ? [...ex.viaNodes] : [ex.hpNode];
+            f.wpIdx = 0;
+            f._subPts = null;
+          }
           f.speedKt = 16;
           f.freq = 'TWR';
           f.phaseText = `Rời ${act.arr} qua ${exitLabel} → Chờ cắt ${act.dep}`;
@@ -1027,18 +1039,22 @@ window.VVTS = window.VVTS || {};
     for (const r of ribbons) {
       const pts = r.pts;
       if (!pts || pts.length < 4 || r.conditional) continue;
-      const pStart = pts[0];
-      const pEnd = pts[pts.length - 1];
-      const fwd = Math.hypot(pStart[0] - x0, pStart[1] - y0) <= tol && Math.hypot(pEnd[0] - x1, pEnd[1] - y1) <= tol;
-      const rev = Math.hypot(pEnd[0] - x0, pEnd[1] - y0) <= tol && Math.hypot(pStart[0] - x1, pStart[1] - y1) <= tol;
-      if (!fwd && !rev) continue;
-      // Only expand when the midpoint genuinely curves away from the straight line
-      const mid = pts[Math.floor(pts.length / 2)];
+      // Match ANY sub-span along a ribbon so partial segments (e.g. R1_P5 -> HP_P5) stay glued to the curve
+      let i0 = -1, d0 = tol;
+      let i1 = -1, d1 = tol;
+      for (let i = 0; i < pts.length; i++) {
+        const da = Math.hypot(pts[i][0] - x0, pts[i][1] - y0);
+        if (da <= d0) { d0 = da; i0 = i; }
+        const db = Math.hypot(pts[i][0] - x1, pts[i][1] - y1);
+        if (db <= d1) { d1 = db; i1 = i; }
+      }
+      if (i0 === -1 || i1 === -1 || Math.abs(i1 - i0) < 2) continue;
+      const ordered = i0 < i1 ? pts.slice(i0, i1 + 1) : pts.slice(i1, i0 + 1).reverse();
+      // Only expand when an intermediate point genuinely curves away from the straight chord
+      const mid = ordered[Math.floor(ordered.length / 2)];
       const segLen = Math.hypot(x1 - x0, y1 - y0) || 1;
       const dev = Math.abs((y1 - y0) * mid[0] - (x1 - x0) * mid[1] + x1 * y0 - y1 * x0) / segLen;
-      if (dev < 2.2) continue;
-      const ordered = rev ? [...pts].reverse() : pts;
-      // Drop start point and keep every 2nd intermediate point so turns feel fluid
+      if (dev < 1.8) continue;
       const out = [];
       for (let i = 1; i < ordered.length - 1; i += 2) {
         out.push({ x: ordered[i][0], y: ordered[i][1] });
