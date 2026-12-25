@@ -1856,15 +1856,6 @@ window.VVTS = window.VVTS || {};
     ceiling.position.y = topY + 0.18;
     cabGroup.add(ceiling);
 
-    // Solid rear acoustic wall (covers behind the controller so turning 180° stays inside the cab!)
-    const rearWall = new THREE.Mesh(
-      new THREE.CylinderGeometry(topR, botR, topY - botY, 18, 1, true, arcLen * 0.5 - Math.PI, Math.PI * 2 - arcLen),
-      wallMat
-    );
-    rearWall.rotation.y = Math.PI;
-    rearWall.position.y = (topY + botY) * 0.5;
-    cabGroup.add(rearWall);
-
     // 3. ENCLOSED SOLID FLOOR & KNEE WALL (completely eliminates the open hole under the feet!)
     const floorDisc = new THREE.Mesh(new THREE.CircleGeometry(botR + 0.4, 40), floorMat);
     floorDisc.rotation.x = -Math.PI / 2;
