@@ -1447,59 +1447,11 @@ window.VVTS = window.VVTS || {};
     const mats = getSharedMats(renderer);
     const gearClearH = GEAR_CLEAR_H[typeKey] !== undefined ? GEAR_CLEAR_H[typeKey] : Math.max(1.5, spec.gearH * 0.78);
     const fuseY = gearClearH + spec.heightM * 0.49;
-
-    const fuseTex = getFuselagePbrTextures(typeKey, spec, liv, renderer);
-    const tailTex = getTailPbrTexture(liv, renderer);
-
-    const fuseMat = getCachedMat(`fmat_v55_${typeKey}_${liv.name}_${liv.body}`, () => {
-      const m = new THREE.MeshPhysicalMaterial({
-        map: fuseTex.map, bumpMap: fuseTex.bumpMap, bumpScale: 0.035,
-        roughnessMap: fuseTex.roughnessMap,
-        emissiveMap: fuseTex.emissiveMap, emissive: new THREE.Color(0xffd27a),
-        emissiveIntensity: currentTod === 'night' ? 1.05 : (currentTod === 'sunset' ? 0.45 : 0.0),
-        roughness: 0.32, metalness: 0.08,
-        clearcoat: 0.68, clearcoatRoughness: 0.16, reflectivity: 0.9
-      });
-      cabinEmissiveMats.add(m);
-      return m;
-    });
-
-    const tailMat = getCachedMat(`tmat_v55_${liv.name}_${liv.tail}_${liv.logo}`, () => {
-      const m = new THREE.MeshPhysicalMaterial({
-        map: tailTex, emissiveMap: tailTex, emissive: new THREE.Color(0xffffff),
-        emissiveIntensity: currentTod === 'night' ? 0.30 : (currentTod === 'sunset' ? 0.14 : 0.0),
-        roughness: 0.28, metalness: 0.08, clearcoat: 0.65, clearcoatRoughness: 0.18
-      });
-      tailEmissiveMats.add(m);
-      return m;
-    });
-
-    const engPaintMat = getCachedMat(`emat_v54_${liv.eng || liv.tail}`, () =>
-      new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color(liv.eng || liv.tail || '#334155'),
-        roughness: 0.24, metalness: 0.10, clearcoat: 0.78, clearcoatRoughness: 0.14
-      })
-    );
-    const engChevronMat = getCachedMat(`ecmat_v56_${liv.eng || liv.tail}`, () =>
-      new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color(liv.eng || liv.tail || '#334155'),
-        roughness: 0.24, metalness: 0.10, clearcoat: 0.78, clearcoatRoughness: 0.14, side: THREE.DoubleSide
-      })
-    );
-    const coreChevronMat = getCachedMat('ccmat_v56', () =>
-      new THREE.MeshStandardMaterial({ color: 0x4b5362, metalness: 0.88, roughness: 0.32, side: THREE.DoubleSide })
-    );
-    const bellyDoorMat = getCachedMat(`bdmat_v56_${liv.belly || liv.body}`, () =>
-      new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color(liv.belly || liv.body || '#dce3ea'),
-        roughness: 0.32, metalness: 0.08, clearcoat: 0.65, clearcoatRoughness: 0.18
-      })
-    );
-
     const wingData = buildWingSectionsForSpec(spec, fuseY);
     const wingTipEnd = wingData.wingSections[wingData.wingSections.length - 1];
 
-    // Hierarchy: root -> pitchPivot (at mainGearX*M2W) -> airframeOffset -> LOD + lights
+    // Hierarchy: root -> pitchPivot (at mainGearX*M2W) -> airframeOffset -> glbHolder + lights
+    // 100% real Flightradar24 glTF 2.0 ONLY — NO old procedural fallback meshes ever rendered!
     const root = new THREE.Group();
     root.name = `aircraft_${callsign}_${typeKey}`;
 
@@ -1512,14 +1464,9 @@ window.VVTS = window.VVTS || {};
     airframeOffset.scale.setScalar(M2W);
     pitchPivot.add(airframeOffset);
 
-    const lod = new THREE.LOD();
-    const lod0 = buildTierRig(typeKey, spec, fuseY, wingData, mats, fuseMat, tailMat, engPaintMat, engChevronMat, coreChevronMat, bellyDoorMat, 0);
-    const lod1 = buildTierRig(typeKey, spec, fuseY, wingData, mats, fuseMat, tailMat, engPaintMat, engChevronMat, coreChevronMat, bellyDoorMat, 1);
-    const lod2 = buildTierRig(typeKey, spec, fuseY, wingData, mats, fuseMat, tailMat, engPaintMat, engChevronMat, coreChevronMat, bellyDoorMat, 2);
-    lod.addLevel(lod0.tier, 0);
-    lod.addLevel(lod1.tier, 180);
-    lod.addLevel(lod2.tier, 900);
-    airframeOffset.add(lod);
+    const glbHolder = new THREE.Group();
+    glbHolder.name = `glbHolder_${typeKey}`;
+    airframeOffset.add(glbHolder);
 
     // Exterior Aviation Lights (Proportional sprites + crisp nav colors at TWR distance!)
     const lightsGroup = new THREE.Group();
@@ -1568,14 +1515,11 @@ window.VVTS = window.VVTS || {};
       gearDeploy: 1.0, flapDeploy: 0.0, spoilerDeploy: 0.0,
       reverserDeploy: 0.0, noseSteer: 0.0, bogieTilt: 0.0, brakeHeat: 0.0
     };
-    const rigs = [lod0, lod1];
 
     const entryRef = {
       group: root,
       pitchPivot,
       airframeOffset,
-      lod,
-      lodTiers: [lod0, lod1, lod2],
       spec,
       liv,
       anim,
@@ -1583,17 +1527,17 @@ window.VVTS = window.VVTS || {};
       mainGearXW: spec.mainGearX * M2W,
       spanW: spec.span * M2W,
       lenW: spec.len * M2W,
-      gear: lod0.gearRig ? lod0.gearRig.gearGroup : new THREE.Group(),
+      gear: new THREE.Group(),
       beacon: beaconTop,
       beaconBot,
       strobeL,
       strobeR,
       cone: landingCones,
       taxiCone,
-      rigs,
-      fans: lod0.engineRigs.map(e => e.fanGroup).filter(Boolean),
+      rigs: [],
+      fans: [],
       glbInstance: null,
-      glbHolder: null,
+      glbHolder,
       _prevSpeedKt: 0,
       phaseOffset: Math.floor(Math.random() * 1100),
       smoothPitch: 0,
@@ -1603,52 +1547,29 @@ window.VVTS = window.VVTS || {};
     };
 
     function updateLod(camera, forceLod0) {
-      if (entryRef.glbHolder) {
-        if (forceLod0) {
-          entryRef.glbHolder.visible = true;
-          lod2.tier.visible = false;
-          if (entryRef.glbInstance && entryRef.glbInstance.detailGroup) {
-            entryRef.glbInstance.detailGroup.visible = true;
-          }
-          return 0;
-        }
-        if (camera && lod.update) lod.update(camera);
-        if (entryRef.glbInstance && entryRef.glbInstance.detailGroup && camera) {
+      if (entryRef.glbInstance && entryRef.glbInstance.detailGroup) {
+        if (forceLod0 || !camera) {
+          entryRef.glbInstance.detailGroup.visible = true;
+        } else {
           root.getWorldPosition(_tmpWorldPos);
-          entryRef.glbInstance.detailGroup.visible = camera.position.distanceTo(_tmpWorldPos) < 240;
+          entryRef.glbInstance.detailGroup.visible = camera.position.distanceTo(_tmpWorldPos) < 280;
         }
-        return lod.getCurrentLevel ? lod.getCurrentLevel() : 0;
       }
-      if (forceLod0) {
-        lod0.tier.visible = true; lod1.tier.visible = false; lod2.tier.visible = false;
-        return 0;
-      }
-      if (camera && lod.update) lod.update(camera);
-      return lod.getCurrentLevel ? lod.getCurrentLevel() : 0;
+      return 0;
     }
 
-    // Upgrade synchronously-created placeholder to real Flightradar24 glTF 2.0 + 69-airline livery!
+    // Load 100% real Flightradar24 glTF 2.0 + 69-airline livery!
     if (window.VVTS.GLB_ENGINE && window.VVTS.GLB_ENGINE.instantiateFlightGlb && window.THREE && window.THREE.GLTFLoader) {
       window.VVTS.GLB_ENGINE.instantiateFlightGlb(typeKey, spec, liv, mats, renderer)
         .then(glbInstance => {
-          const glbHolder = new THREE.Group();
-          glbHolder.name = `glbHolder_${typeKey}`;
           glbHolder.add(glbInstance.extRoot);
-          // Swap LOD 0..900m to real FR24 GLB, keep fast distant silhouette for > 900m
-          lod.remove(lod0.tier);
-          lod.remove(lod1.tier);
-          lod.remove(lod2.tier);
-          lod.levels.length = 0;
-          lod.addLevel(glbHolder, 0);
-          lod.addLevel(lod2.tier, 900);
           entryRef.glbInstance = glbInstance;
-          entryRef.glbHolder = glbHolder;
           entryRef.gear = glbInstance.gearRig.group;
           entryRef.fans = glbInstance.fanPivots.map(fp => fp.pivot);
         })
         .catch(err => {
-          if (window.console && console.warn) {
-            console.warn(`[VVTS GLB fallback -> procedural] ${typeKey} ${callsign}:`, err && err.message);
+          if (window.console && console.error) {
+            console.error(`[VVTS GLB Load Error] ${typeKey} ${callsign}:`, err && err.message);
           }
         });
     }
