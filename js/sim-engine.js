@@ -747,7 +747,7 @@ window.VVTS = window.VVTS || {};
           B788: 455, B789: 455, B78X: 455, A359: 455, B77W: 455, B77F: 455,
           B748: 490, A388: 490
         };
-        const scaleM = data.AIRPORT.scaleMPerPx || 2.63;
+        const scaleM = (data.META && data.META.scaleMPerPx) || 2.63;
         const tdzM = TDZ_METERS[f.ac] || (f.wtc === 'H' || f.wtc === 'J' ? 455 : (f.wtc === 'L' ? 310 : 375));
         const tdzOffset = Math.round(tdzM / scaleM); // AT72=118px, A320/321/B738=143px, A333/B76=162px, B78/A35/B77=173px, B748=186px
         const tdzX = thrX + dir * tdzOffset;
@@ -815,7 +815,7 @@ window.VVTS = window.VVTS || {};
           B788: 455, B789: 455, B78X: 455, A359: 455, B77W: 455, B77F: 455,
           B748: 490, A388: 490
         };
-        const scaleM = data.AIRPORT.scaleMPerPx || 2.63;
+        const scaleM = (data.META && data.META.scaleMPerPx) || 2.63;
         const tdzM = TDZ_METERS_ROLL[f.ac] || (isHeavy ? 455 : (f.wtc === 'L' ? 310 : 375));
         const tdzX = thrX + dir * Math.round(tdzM / scaleM);
         const ex = data.EXIT_CONFIG[windDir][isHeavy ? 'heavy' : 'normal'];
