@@ -734,10 +734,13 @@ window.VVTS = window.VVTS || {};
 
       if (f.holdManual) return;
 
-      // --- Inbound Final Approach (Fast, realistic airspeed ~5x taxi speed; ~50s from 10.5 NM!) ---
+      // --- Inbound Final Approach (3° glideslope over threshold at 50 ft -> flare -> touch down in TDZ/aiming point ~355m!) ---
       if (f.state === 'APPROACH') {
         const arrRwy = data.RUNWAYS['07L/25R'];
         const thrX = windDir === '25' ? arrRwy.thrEastX : arrRwy.dthrWestX;
+        const dir = windDir === '25' ? -1 : 1;
+        const tdzOffset = 135; // ~355m past threshold: dead center of ICAO Aiming Point blocks & skid marks
+        const tdzX = thrX + dir * tdzOffset;
         const curStep = TUT().isActive() ? TUT().getCurrentStep() : null;
         if (currentScenario === 'guided' && curStep && !curStep.completed && curStep.num < 8 && f.cs === 'SIA186' && !f.clearedToLand) {
           const holdX = windDir === '25' ? (arrRwy.thrEastX + 915) : (arrRwy.dthrWestX - 915);
@@ -748,33 +751,43 @@ window.VVTS = window.VVTS || {};
             return;
           }
         }
-        const dir = windDir === '25' ? -1 : 1;
         const speedPx = 34; // Realistic fast final approach (~5x ground taxi speed!)
         f.x += dir * speedPx * dt;
         f.deg = windDir === '25' ? 180 : 0;
-        const distToThr = Math.abs(f.x - thrX);
-        const nm = (distToThr / 162).toFixed(1);
-        f.altFt = Math.max(0, Math.round(distToThr * 1.65));
-        f.speedKt = Math.max(132, Math.round(132 + distToThr * 0.02));
-        if (!f.clearedToLand) {
-          f.phaseText = `Tiếp cận ${act.arr} (${nm} NM final)`;
-        } else {
-          f.phaseText = `Đã cấp đáp ${act.arr} (${nm} NM)`;
-        }
 
-        if ((windDir === '25' && f.x <= thrX) || (windDir === '07' && f.x >= thrX)) {
+        const pastThr = (windDir === '25' && f.x <= thrX) || (windDir === '07' && f.x >= thrX);
+        const pastTdz = (windDir === '25' && f.x <= tdzX) || (windDir === '07' && f.x >= tdzX);
+
+        if (!pastThr) {
+          const distToThr = Math.abs(f.x - thrX);
+          const nm = (distToThr / 162).toFixed(1);
+          f.altFt = Math.max(50, Math.round(50 + distToThr * 1.65)); // Cross piano keys at ~50 ft AGL
+          f.speedKt = Math.max(134, Math.round(134 + distToThr * 0.02));
           if (!f.clearedToLand) {
-            f.state = 'GOAROUND';
-            f.goAroundDir = windDir === '25' ? -1 : 1;
-            f.phaseText = 'TỰ ĐỘNG GO-AROUND (Chưa cấp phép đáp!)';
-            triggerRimcas(`${f.cs} chưa được cấp phép hạ cánh trước ngưỡng ${act.arr} — Tự động bay lại vòng 2!`, 12);
+            f.phaseText = `Tiếp cận ${act.arr} (${nm} NM final)`;
           } else {
-            f.state = 'LANDING_ROLL';
-            f.altFt = 0;
-            const isHeavy = f.wtc === 'H' || f.wtc === 'J';
-            f.speedKt = isHeavy ? 142 : 138; // Fast realistic touchdown speed!
-            f.phaseText = `Chạm bánh & xả đà trên ${act.arr}`;
+            f.phaseText = `Đã cấp đáp ${act.arr} (${nm} NM)`;
           }
+        } else if (!f.clearedToLand) {
+          // Safety go-around BEFORE entering the runway threshold
+          f.state = 'GOAROUND';
+          f.goAroundDir = windDir === '25' ? -1 : 1;
+          f.phaseText = 'TỰ ĐỘNG GO-AROUND (Chưa cấp phép đáp!)';
+          triggerRimcas(`${f.cs} chưa được cấp phép hạ cánh trước ngưỡng ${act.arr} — Tự động bay lại vòng 2!`, 12);
+        } else if (!pastTdz) {
+          // Smooth flare zone over runway markings (50 ft AGL -> 0 ft kissing the aiming point!)
+          const flareRem = Math.max(0, Math.min(1, Math.abs(tdzX - f.x) / tdzOffset));
+          f.altFt = Math.round(50 * flareRem * flareRem);
+          f.speedKt = Math.max(132, Math.round(132 + flareRem * 6));
+          f.phaseText = `San bằng (Flare) hạ cánh ${act.arr}`;
+        } else {
+          // Touch down cleanly inside Touchdown Zone (aiming point blocks & skid marks!)
+          f.x = tdzX;
+          f.state = 'LANDING_ROLL';
+          f.altFt = 0;
+          const isHeavy = f.wtc === 'H' || f.wtc === 'J';
+          f.speedKt = isHeavy ? 142 : 138;
+          f.phaseText = `Chạm bánh & xả đà trên ${act.arr}`;
         }
       }
       // --- Landing Rollout & 2-Phase Realistic Braking by Wake Turbulence Category ---
@@ -785,12 +798,13 @@ window.VVTS = window.VVTS || {};
         const isHeavy = f.wtc === 'H' || f.wtc === 'J';
         const arrRwy = data.RUNWAYS['07L/25R'];
         const thrX = windDir === '25' ? arrRwy.thrEastX : arrRwy.dthrWestX;
+        const tdzX = thrX + dir * 135;
         const ex = data.EXIT_CONFIG[windDir][isHeavy ? 'heavy' : 'normal'];
         const exitX = ex.exitX;
         const exitLabel = ex.label;
 
-        const totalRoll = Math.max(1, Math.abs(exitX - thrX));
-        const progress = Math.min(1, Math.max(0, Math.abs(f.x - thrX) / totalRoll));
+        const totalRoll = Math.max(1, Math.abs(exitX - tdzX));
+        const progress = Math.min(1, Math.max(0, Math.abs(f.x - tdzX) / totalRoll));
         const decelKtPerSec = progress < 0.48
           ? (isHeavy ? 1.8 : 2.4)   // Phase 1: stay fast through first half of runway!
           : (isHeavy ? 7.5 : 10.5); // Phase 2: firm braking past halfway!
