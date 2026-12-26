@@ -1,11 +1,11 @@
 /* ============================================================================
-   VVTS TowerLineSim — Upgraded Parametric PBR 3D Aircraft Builder (v54)
-   Direct port of the approved 15-aircraft standalone preview architecture:
+   VVTS TowerLineSim — Upgraded Parametric PBR 3D Aircraft Builder (v55)
+   Sketchfab-referenced geometry synced with the 15-aircraft standalone fleet:
    • All 15 active VVTS types + A388 • Wired to ALL 69 airline liveries
    • Lofted fuselage & supercritical airfoil wings • Exact y = 0.000m tires
-   • Compact flush cockpit windshields • Fixed scale(sgn, -sgn) both sides!
-   • Nested sweepGroup->hingeGroup flaps/spoilers (hidden when retracted!)
-   • Hollow engines + solid dark backing • 3-level LOD • Full animations
+   • Airframe-specific noses, B777 blade tail, B748 short hump, AT72 T-tail
+   • Teardrop flap canoes, dual chevrons, extruded pylons, B738 wheel wells
+   • Scissor torque links, airborne bogie tilt, 3-level LOD, fixed port UV
    ============================================================================ */
 window.VVTS = window.VVTS || {};
 
@@ -21,14 +21,23 @@ window.VVTS = window.VVTS || {};
     B77F: 2.85, B763: 2.38, B76F: 2.38, B738: 1.66, B748: 2.88, A388: 3.05
   };
 
+  // Sketchfab-verified flap track canoe counts per airframe (0 on high-wing AT72)
+  const FLAP_TRACK_COUNTS = {
+    A359: 3, A333: 4, A339: 4, A321: 4, A320: 4, AT72: 0,
+    B789: 3, B78X: 3, B788: 3, B77W: 4, B77F: 4, B763: 3,
+    B76F: 3, B738: 4, B748: 4, A388: 5
+  };
+
   // GPU & texture caches
   const geoCache = new Map();
   const matCache = new Map();
   const texCache = new Map();
   const externalGlbCache = new Map();
+  const externalGlbStatus = new Map(); // 'loading' | 'ready' | 'missing'
   const cabinEmissiveMats = new Set();
   const tailEmissiveMats = new Set();
 
+  const _tmpWorldPos = new THREE.Vector3();
   let sharedGlowTex = null;
   let sharedConeTex = null;
   let currentTod = 'day';
@@ -73,6 +82,9 @@ window.VVTS = window.VVTS || {};
     const tailInt = currentTod === 'night' ? 0.30 : (currentTod === 'sunset' ? 0.14 : 0.0);
     cabinEmissiveMats.forEach(m => { m.emissiveIntensity = cabInt; });
     tailEmissiveMats.forEach(m => { m.emissiveIntensity = tailInt; });
+    if (window.VVTS.GLB_ENGINE && window.VVTS.GLB_ENGINE.setTimeOfDay) {
+      window.VVTS.GLB_ENGINE.setTimeOfDay(currentTod);
+    }
   }
 
   function getCockpitStyle(typeKey, spec) {
@@ -177,7 +189,11 @@ window.VVTS = window.VVTS || {};
     const isAirbus = spec.family === 'airbus';
     const isHighWing = !!spec.highWing;
     const wp = 0.5 + (spec.wingPos || 0);
-    const cockpitStyle = getCockpitStyle(spec._typeKey || '', spec);
+    const typeKey = spec._typeKey || '';
+    const isB787 = typeKey === 'B788' || typeKey === 'B789' || typeKey === 'B78X';
+    const isB777 = typeKey === 'B77W' || typeKey === 'B77F';
+    const isA350 = typeKey === 'A359';
+    const isSteppedBoeing = typeKey === 'B738' || typeKey === 'B763' || typeKey === 'B76F';
 
     const uTable = lodTier >= 2
       ? [0.00, 0.08, 0.20, 0.30, 0.46, 0.62, 0.78, 0.87, 0.93, 0.975, 1.00]
@@ -188,27 +204,35 @@ window.VVTS = window.VVTS || {};
         ];
 
     const stations = uTable.map(u => {
-      let rz = rz0, ryT = ryT0, ryB = ryB0, yOff = 0, pinch = 0, brow = 0, belly = 0, bellySide = 0, humpH = 0;
+      let rz = rz0, ryT = ryT0, ryB = ryB0, yOff = 0, pinch = 0, brow = 0, belly = 0, bellySide = 0, humpH = 0, dorsalWingH = 0;
 
+      // Tail upsweep (u < 0.27) + Sketchfab B777 flat chisel/blade tailcone
       if (u < 0.27) {
         const t = u / 0.27;
         const s = Math.pow(t, 0.72);
         rz = Math.max(0.05, rz0 * s);
         ryT = Math.max(0.06, ryT0 * Math.pow(t, 0.68));
         ryB = Math.max(0.05, ryB0 * Math.pow(t, 0.82));
-        yOff = (1 - t) * (1 - t * 0.35) * ryT0 * (isHighWing ? 0.62 : 0.76);
+        yOff = (1 - t) * (1 - t * 0.35) * ryT0 * (isHighWing ? 0.62 : (isB777 ? 0.84 : 0.76));
+        if (isB777 && u < 0.09) {
+          const bt = 1 - u / 0.09;
+          rz *= (1 + 0.36 * bt);
+          ryT *= (1 - 0.56 * bt);
+          ryB *= (1 - 0.56 * bt);
+        }
       }
+      // Airframe-specific nose cone & cockpit brow profiles (Sketchfab references)
       if (u > 0.80) {
         const t = (1 - u) / 0.20;
-        const pExp = isAirbus ? 0.54 : 0.60;
+        const pExp = isB787 ? 0.56 : (isA350 ? 0.52 : (isSteppedBoeing ? 0.62 : (isAirbus ? 0.51 : 0.59)));
         const s = Math.pow(Math.max(0.0001, t), pExp);
         rz = Math.max(0.02, rz0 * s);
-        ryT = Math.max(0.02, ryT0 * Math.pow(Math.max(0.0001, t), pExp + 0.05));
+        ryT = Math.max(0.02, ryT0 * Math.pow(Math.max(0.0001, t), pExp + (isB787 ? 0.02 : 0.05)));
         ryB = Math.max(0.02, ryB0 * Math.pow(Math.max(0.0001, t), pExp - 0.03));
-        yOff = -(1 - t) * ryB0 * (isHighWing ? 0.32 : 0.30);
+        yOff = -(1 - t) * ryB0 * (isHighWing ? 0.36 : (isA350 ? 0.34 : 0.29));
         if (u > 0.87 && u < 0.955) {
           const bt = Math.sin(((u - 0.87) / 0.085) * Math.PI);
-          brow = (cockpitStyle === 'a350_mask' ? 0.09 : (isAirbus ? 0.07 : 0.11)) * bt;
+          brow = (isB787 ? 0.0 : (isA350 ? 0.025 : (isSteppedBoeing ? 0.16 : (isAirbus ? 0.06 : 0.10)))) * bt;
         }
       }
       if (isAirbus && !isHighWing && u >= 0.26 && u <= 0.82) pinch = 0.026;
@@ -216,13 +240,18 @@ window.VVTS = window.VVTS || {};
         const fStart = wp - 0.16, fEnd = wp + 0.14;
         if (u > fStart && u < fEnd) {
           const ft = Math.sin(((u - fStart) / (fEnd - fStart)) * Math.PI);
-          belly = ryB0 * 0.22 * ft * ft;
-          bellySide = 0.13 * ft * ft;
+          belly = ryB0 * (isHump ? 0.28 : 0.22) * ft * ft;
+          bellySide = (isHump ? 0.16 : 0.13) * ft * ft;
         }
+      } else if (u > 0.38 && u < 0.64) {
+        // AT72 smooth upper dorsal wing-root hump
+        const dt = Math.sin(((u - 0.38) / 0.26) * Math.PI);
+        dorsalWingH = ryT0 * 0.24 * dt * dt;
       }
-      if (isHump && u > 0.60 && u < 0.955) {
+      // Authentic Boeing 747-8F SHORT freighter upper-deck hump (u = 0.67..0.955)
+      if (isHump && u > 0.67 && u < 0.955) {
         let ht = 1.0;
-        if (u < 0.72) ht = Math.sin(((u - 0.60) / 0.12) * Math.PI * 0.5);
+        if (u < 0.76) ht = Math.sin(((u - 0.67) / 0.09) * Math.PI * 0.5);
         else if (u > 0.885) ht = Math.sin(((0.955 - u) / 0.07) * Math.PI * 0.5);
         humpH = ryT0 * 0.56 * ht;
       } else if (isDoubleDeck && u > 0.14 && u < 0.92) {
@@ -232,7 +261,7 @@ window.VVTS = window.VVTS || {};
         humpH = ryT0 * 0.22 * ht;
       }
 
-      return { x: -halfL + u * L, u, cy: fuseY + yOff, rz, ryT, ryB, pinch, brow, belly, bellySide, humpH };
+      return { x: -halfL + u * L, u, cy: fuseY + yOff, rz, ryT, ryB, pinch, brow, belly, bellySide, humpH, dorsalWingH };
     });
 
     const cols = radialSegs + 1;
@@ -260,6 +289,9 @@ window.VVTS = window.VVTS || {};
           const hf = Math.pow(ct, 1.35);
           y += s.humpH * hf;
           if (ct > 0.35 && isHump) z *= (1 - 0.12 * (ct - 0.35) * (s.humpH / (ryT0 * 0.56)));
+        }
+        if (s.dorsalWingH > 0 && ct > 0.20) {
+          y += s.dorsalWingH * Math.pow((ct - 0.20) / 0.80, 1.25);
         }
         positions.push(s.x, s.cy + y, z);
         uvs.push(s.u, v);
@@ -484,7 +516,7 @@ window.VVTS = window.VVTS || {};
   }
 
   function getFuselagePbrTextures(typeKey, spec, liv, renderer) {
-    const cacheKey = `fuse_v54_${typeKey}_${liv.name}_${liv.body}_${liv.tail}`;
+    const cacheKey = `fuse_v55_${typeKey}_${liv.name}_${liv.body}_${liv.tail}`;
     if (texCache.has(cacheKey)) return texCache.get(cacheKey);
 
     const maxAniso = renderer && renderer.capabilities ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
@@ -525,12 +557,19 @@ window.VVTS = window.VVTS || {};
     ctx.fillStyle = grime;
     ctx.fillRect(W * 0.12, H * 0.435, W * 0.64, H * 0.13);
 
-    // Matte radome dielectric seam
+    // Matte radome dielectric seam (+ B748 hinged nose cargo door outline)
     const noseSeamU = spec.highWing ? 0.945 : 0.962;
     const noseX = W * noseSeamU;
     ctx.strokeStyle = 'rgba(0,0,0,0.11)'; ctx.lineWidth = 1.0;
     ctx.beginPath(); ctx.moveTo(noseX, 0); ctx.lineTo(noseX, H); ctx.stroke();
     rctx.fillStyle = '#888888'; rctx.fillRect(noseX, 0, W - noseX, H);
+    if (spec.hump) {
+      const nDoorX = W * 0.905;
+      ctx.strokeStyle = 'rgba(15,23,42,0.34)'; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.moveTo(nDoorX, H * 0.26); ctx.lineTo(nDoorX, H * 0.74); ctx.stroke();
+      bctx.strokeStyle = '#3c3c3c'; bctx.lineWidth = 1.4;
+      bctx.beginPath(); bctx.moveTo(nDoorX, H * 0.26); bctx.lineTo(nDoorX, H * 0.74); bctx.stroke();
+    }
 
     // Fine panel lines
     bctx.strokeStyle = '#6d6d6d'; bctx.lineWidth = 0.8;
@@ -728,7 +767,7 @@ window.VVTS = window.VVTS || {};
   }
 
   function getTailPbrTexture(liv, renderer) {
-    const cacheKey = `tail_v54_${liv.name}_${liv.tail}_${liv.logo}_${liv.accent}`;
+    const cacheKey = `tail_v55_${liv.name}_${liv.tail}_${liv.logo}_${liv.accent}`;
     if (texCache.has(cacheKey)) return texCache.get(cacheKey);
     const maxAniso = renderer && renderer.capabilities ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
     const c = document.createElement('canvas'); c.width = 256; c.height = 256;
@@ -792,6 +831,14 @@ window.VVTS = window.VVTS || {};
       ctx.beginPath(); ctx.moveTo(0, 210); ctx.lineTo(256, 65); ctx.lineTo(256, 130); ctx.lineTo(0, 256); ctx.closePath(); ctx.fill();
     }
 
+    // Crisp vertical tail rudder hinge line & horizontal panel seams (Sketchfab detail)
+    ctx.strokeStyle = 'rgba(15,23,42,0.28)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(256 * 0.26, 0); ctx.lineTo(256 * 0.26, 256); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 0.9;
+    for (let y = 48; y < 256; y += 48) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+    }
+
     const tex = new THREE.CanvasTexture(c);
     tex.anisotropy = maxAniso; tex.encoding = THREE.sRGBEncoding;
     texCache.set(cacheKey, tex);
@@ -817,7 +864,8 @@ window.VVTS = window.VVTS || {};
       const z = rootZ + (tipBaseZ - rootZ) * t;
       const dz = z - rootZ;
       const xLE = xRootLE - dz * sweepTan;
-      const y = wingY0 + dz * dihTan + (spec.tip === 'raked' ? Math.pow(t, 2.2) * 0.65 : 0);
+      const isB787 = spec._typeKey === 'B788' || spec._typeKey === 'B789' || spec._typeKey === 'B78X';
+      const y = wingY0 + dz * dihTan + (spec.tip === 'raked' ? Math.pow(t, 2.1) * (isB787 ? 1.15 : 0.65) : 0);
       const chord = spec.rootChord * (1 - t) + spec.tipChord * t - (t > 0.25 ? (t - 0.25) * spec.rootChord * 0.16 * (1 - t) : 0);
       const thick = 0.142 - 0.052 * t;
       wingSections.push({ xLE, y, z, chord, thick, camber: spec.highWing ? 0.018 : 0.022 * (1 - 0.45 * t), twistDeg: 1.2 - 3.4 * t, cantDeg: 0 });
@@ -869,7 +917,7 @@ window.VVTS = window.VVTS || {};
     return { xLE: last.xLE, xTE: last.xLE - last.chord, y: last.y, chord: last.chord, thick: last.thick };
   }
 
-  function buildTierRig(typeKey, spec, fuseY, wingData, mats, fuseMat, tailMat, engPaintMat, lodTier) {
+  function buildTierRig(typeKey, spec, fuseY, wingData, mats, fuseMat, tailMat, engPaintMat, engChevronMat, coreChevronMat, bellyDoorMat, lodTier) {
     const tier = new THREE.Group();
     const { wingSections, halfSpan, rootZ, tipBaseZ } = wingData;
     const isHighRes = lodTier === 0;
@@ -882,26 +930,38 @@ window.VVTS = window.VVTS || {};
 
     // 1. Lofted Fuselage (cached geometry!)
     const radialSegs = isHighRes ? 48 : (isLow ? 16 : 28);
-    const fuseGeo = getCachedGeo(`fuse_v54_${typeKey}_L${lodTier}`, () => buildLoftedFuselageGeo(spec, fuseY, radialSegs, lodTier));
+    const fuseGeo = getCachedGeo(`fuse_v55_${typeKey}_L${lodTier}`, () => buildLoftedFuselageGeo(spec, fuseY, radialSegs, lodTier));
     const fuseMesh = new THREE.Mesh(fuseGeo, fuseMat);
     fuseMesh.castShadow = !isLow;
     fuseMesh.receiveShadow = !isLow;
     tier.add(fuseMesh);
 
     if (!isLow) {
-      // APU exhaust cone flush at tailtip
+      // APU Exhaust: B77W/B77F horizontal chisel/blade vent vs standard round APU cone
       const apuR = Math.max(0.11, spec.widthM * 0.035);
-      const apuY = fuseY + spec.heightM * (spec.highWing ? 0.30 : 0.39);
-      const apuPipe = new THREE.Mesh(getCachedGeo(`apu_v54_${typeKey}`, () => new THREE.CylinderGeometry(apuR * 0.72, apuR * 1.12, apuR * 3.8, 14)), mats.exhaust);
-      apuPipe.rotation.z = Math.PI / 2 - 0.12;
-      apuPipe.position.set(-spec.len * 0.5 - apuR * 0.4, apuY, 0);
-      tier.add(apuPipe);
-      const apuHole = new THREE.Mesh(getCachedGeo(`apuh_v54_${typeKey}`, () => new THREE.CircleGeometry(apuR * 0.68, 10)), mats.wheelBay);
-      apuHole.rotation.y = -Math.PI / 2;
-      apuHole.position.set(-spec.len * 0.5 - apuR * 2.25, apuY + apuR * 0.22, 0);
-      tier.add(apuHole);
+      const isB777 = typeKey === 'B77W' || typeKey === 'B77F';
+      const apuY = fuseY + spec.heightM * (spec.highWing ? 0.30 : (isB777 ? 0.43 : 0.39));
+      if (isB777) {
+        const bladePipe = new THREE.Mesh(getCachedGeo(`apub_v55_${typeKey}`, () => new THREE.BoxGeometry(apuR * 4.2, apuR * 0.85, apuR * 2.4)), mats.exhaust);
+        bladePipe.rotation.z = -0.06;
+        bladePipe.position.set(-spec.len * 0.5 - apuR * 0.6, apuY, 0);
+        tier.add(bladePipe);
+        const bladeSlot = new THREE.Mesh(getCachedGeo(`apubs_v55_${typeKey}`, () => new THREE.PlaneGeometry(apuR * 2.0, apuR * 0.56)), mats.wheelBay);
+        bladeSlot.rotation.y = -Math.PI / 2;
+        bladeSlot.position.set(-spec.len * 0.5 - apuR * 2.72, apuY + apuR * 0.08, 0);
+        tier.add(bladeSlot);
+      } else {
+        const apuPipe = new THREE.Mesh(getCachedGeo(`apu_v55_${typeKey}`, () => new THREE.CylinderGeometry(apuR * 0.72, apuR * 1.12, apuR * 3.8, 14)), mats.exhaust);
+        apuPipe.rotation.z = Math.PI / 2 - 0.12;
+        apuPipe.position.set(-spec.len * 0.5 - apuR * 0.4, apuY, 0);
+        tier.add(apuPipe);
+        const apuHole = new THREE.Mesh(getCachedGeo(`apuh_v55_${typeKey}`, () => new THREE.CircleGeometry(apuR * 0.68, 10)), mats.wheelBay);
+        apuHole.rotation.y = -Math.PI / 2;
+        apuHole.position.set(-spec.len * 0.5 - apuR * 2.25, apuY + apuR * 0.22, 0);
+        tier.add(apuHole);
+      }
 
-      // SATCOM & VHF antennas (lifted above B748 hump!)
+      // SATCOM & VHF antennas (lifted above B748 short hump!)
       if (isHighRes) {
         if (spec.satcom) {
           const sat = new THREE.Mesh(getCachedGeo(`sat_${typeKey}`, () => new THREE.SphereGeometry(spec.widthM * 0.10, 14, 10)), fuseMat);
@@ -913,9 +973,9 @@ window.VVTS = window.VVTS || {};
         [[0.22, 1], [-0.18, 1], [0.16, -1]].forEach(([uOff, sgn]) => {
           const u = 0.5 + uOff;
           let humpLift = 0;
-          if (spec.hump && sgn > 0 && u > 0.60 && u < 0.955) {
+          if (spec.hump && sgn > 0 && u > 0.67 && u < 0.955) {
             let ht = 1.0;
-            if (u < 0.72) ht = Math.sin(((u - 0.60) / 0.12) * Math.PI * 0.5);
+            if (u < 0.76) ht = Math.sin(((u - 0.67) / 0.09) * Math.PI * 0.5);
             else if (u > 0.885) ht = Math.sin(((0.955 - u) / 0.07) * Math.PI * 0.5);
             humpLift = spec.heightM * 0.51 * 0.56 * ht;
           }
@@ -930,7 +990,7 @@ window.VVTS = window.VVTS || {};
     // 2. Airfoil Wings + Flaps/Spoilers (nested sweepGroup -> hingeGroup, hidden when stowed!)
     const profSegs = isHighRes ? 20 : (isLow ? 8 : 12);
     [-1, 1].forEach(side => {
-      const wGeo = getCachedGeo(`wing_v54_${typeKey}_s${side}_L${lodTier}`, () => buildWingLoftGeo(wingSections, side, profSegs));
+      const wGeo = getCachedGeo(`wing_v55_${typeKey}_s${side}_L${lodTier}`, () => buildWingLoftGeo(wingSections, side, profSegs));
       const wMesh = new THREE.Mesh(wGeo, mats.wing);
       wMesh.castShadow = !isLow;
       wMesh.receiveShadow = !isLow;
@@ -952,17 +1012,22 @@ window.VVTS = window.VVTS || {};
           tier.add(strip);
         }
 
-        // Streamlined flap track fairings flush on lower trailing edge
-        const nTracks = spec.flapTracks || 4;
+        // Streamlined teardrop flap track fairings (Sketchfab-verified counts; 0 on AT72!)
+        const nTracks = FLAP_TRACK_COUNTS[typeKey] !== undefined ? FLAP_TRACK_COUNTS[typeKey] : (spec.flapTracks || 0);
         for (let k = 0; k < nTracks; k++) {
-          const frac = 0.18 + (k / Math.max(1, nTracks - 1)) * 0.54;
+          const frac = 0.18 + (k / Math.max(1, nTracks - 1)) * 0.52;
           const z = rootZ + (tipBaseZ - rootZ) * frac;
           const w = sampleWing(wingSections, z);
-          const r = Math.max(0.08, w.chord * 0.025);
-          const fLen = Math.max(0.85, w.chord * 0.34);
-          const canoe = new THREE.Mesh(getCachedGeo(`ft_${typeKey}_${k}`, () => new THREE.SphereGeometry(r, 10, 7)), mats.fairing);
-          canoe.scale.set(fLen / (r * 2), 0.90, 0.72);
-          canoe.position.set(w.xTE + fLen * 0.28, w.y - r * 0.65, side * z);
+          const r = Math.max(0.08, w.chord * 0.024);
+          const fLen = Math.max(0.95, w.chord * 0.36);
+          const canoe = new THREE.Group();
+          const fNose = new THREE.Mesh(getCachedGeo(`ftn_v55_${typeKey}_${k}`, () => new THREE.SphereGeometry(r, 10, 7)), mats.fairing);
+          fNose.scale.set(1.75, 0.92, 0.72);
+          const fTail = new THREE.Mesh(getCachedGeo(`ftt_v55_${typeKey}_${k}`, () => { const g = new THREE.ConeGeometry(r * 0.86, fLen * 0.80, 9); g.rotateZ(Math.PI / 2); return g; }), mats.fairing);
+          fTail.scale.set(0.90, 1.0, 0.72);
+          fTail.position.x = -fLen * 0.40;
+          canoe.add(fNose, fTail);
+          canoe.position.set(w.xTE + fLen * 0.38, w.y - r * 0.62, side * z);
           tier.add(canoe);
         }
 
@@ -1025,10 +1090,11 @@ window.VVTS = window.VVTS || {};
     const finX0 = -spec.len * 0.5 + finBaseChord * 1.18;
     const finY0 = fuseY + spec.heightM * 0.24;
 
-    const vGeo = getCachedGeo(`vtail_v54_${typeKey}`, () => {
+    const vGeo = getCachedGeo(`vtail_v55_${typeKey}`, () => {
       const sh = new THREE.Shape();
-      sh.moveTo(0, 0);
-      sh.quadraticCurveTo(-finBaseChord * 0.18, finH * 0.05, -finBaseChord * 0.36, finH * 0.12);
+      const dorsalExt = typeKey === 'B738' ? finBaseChord * 0.62 : (spec.tTail ? finBaseChord * 0.45 : finBaseChord * 0.12);
+      sh.moveTo(dorsalExt, 0);
+      sh.quadraticCurveTo(-finBaseChord * 0.05, finH * 0.06, -finBaseChord * 0.36, finH * 0.14);
       sh.lineTo(-finSweep - finBaseChord * 0.35, finH);
       sh.lineTo(-finSweep - finBaseChord * 0.35 - finTipChord, finH);
       sh.lineTo(-finBaseChord, 0);
@@ -1056,12 +1122,19 @@ window.VVTS = window.VVTS || {};
     const hY = spec.tTail ? (finY0 + finH - 0.15) : (fuseY + spec.heightM * 0.24);
     const hRootX = spec.tTail ? (finX0 - finSweep - finBaseChord * 0.32) : (-spec.len * 0.365);
     const hRootChord = spec.len * (spec.tTail ? 0.075 : 0.082);
+    if (!isLow) {
+      // Streamlined T-tail bullet cap (AT72) OR THS trim-box fairing collar
+      const thsCap = new THREE.Mesh(getCachedGeo(`ths_v55_${typeKey}`, () => new THREE.SphereGeometry(spec.tTail ? 0.34 : 0.42, 12, 8)), spec.tTail ? tailMat : mats.fairing);
+      thsCap.scale.set(spec.tTail ? 4.8 : 4.2, 0.78, 0.86);
+      thsCap.position.set(hRootX - hRootChord * 0.42, hY, 0);
+      tier.add(thsCap);
+    }
     const hSections = [
       { xLE: hRootX, y: hY, z: spec.tTail ? 0.12 : spec.widthM * 0.15, chord: hRootChord, thick: 0.10, camber: 0.0, twistDeg: 0, cantDeg: 0 },
       { xLE: hRootX - hHalfSpan * (spec.tTail ? 0.18 : 0.54), y: hY + (spec.tTail ? 0.0 : hHalfSpan * 0.08), z: hHalfSpan, chord: hRootChord * 0.36, thick: 0.08, camber: 0.0, twistDeg: 0, cantDeg: 0 }
     ];
     [-1, 1].forEach(side => {
-      const hm = new THREE.Mesh(getCachedGeo(`htail_v54_${typeKey}_s${side}`, () => buildWingLoftGeo(hSections, side, 10)), mats.wing);
+      const hm = new THREE.Mesh(getCachedGeo(`htail_v55_${typeKey}_s${side}`, () => buildWingLoftGeo(hSections, side, 10)), mats.wing);
       hm.castShadow = !isLow;
       tier.add(hm);
     });
@@ -1125,19 +1198,45 @@ window.VVTS = window.VVTS || {};
             rearCap.position.x = -hL * 0.92; eng.add(rearCap);
 
             revGroup = new THREE.Group();
-            revGroup.add(new THREE.Mesh(getCachedGeo(`rev_v54_${typeKey}`, () => buildRevolvedGeo([[R * 0.78, -hL * 1.10], [R * 0.85, -hL * 0.90], [R * 0.84, -hL * 0.78]], 22, 0)), mats.titanium));
+            revGroup.add(new THREE.Mesh(getCachedGeo(`rev_v55_${typeKey}`, () => buildRevolvedGeo([[R * 0.78, -hL * 1.10], [R * 0.85, -hL * 0.90], [R * 0.84, -hL * 0.78]], 22, 0)), mats.titanium));
             if (spec.chevron && isHighRes) {
-              for (let c = 0; c < 12; c++) {
-                const ca = (c / 12) * Math.PI * 2;
-                const tooth = new THREE.Mesh(getCachedGeo(`chv_v54_${typeKey}`, () => { const g = new THREE.ConeGeometry(R * 0.14, R * 0.34, 3); g.rotateZ(Math.PI / 2); return g; }), engPaintMat);
-                tooth.position.set(-hL * 1.05, Math.cos(ca) * R * 0.81, Math.sin(ca) * R * 0.81);
-                revGroup.add(tooth);
-              }
+              // Seamless flush sawtooth chevron skirts (outer fan cowl + inner core nozzle — B788/B789/B78X/B748!)
+              const buildChevronSkirtGeo = (nTeeth, rFront, rValley, rPeak, xFront, xValley, xPeak) => {
+                const segs = nTeeth * 2;
+                const pos = [], idx = [];
+                for (let i = 0; i <= segs; i++) {
+                  const a = (i / segs) * Math.PI * 2;
+                  const ca = Math.cos(a), sa = Math.sin(a);
+                  const isPeak = (i % 2 === 1);
+                  pos.push(xFront, ca * rFront, sa * rFront);
+                  pos.push(isPeak ? xPeak : xValley, ca * (isPeak ? rPeak : rValley), sa * (isPeak ? rPeak : rValley));
+                }
+                for (let i = 0; i < segs; i++) {
+                  const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+                  idx.push(a, c, b, b, c, d);
+                }
+                const g = new THREE.BufferGeometry();
+                g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+                g.setIndex(idx);
+                g.computeVertexNormals();
+                return g;
+              };
+              revGroup.add(new THREE.Mesh(
+                getCachedGeo(`chvo_v56_${typeKey}`, () => buildChevronSkirtGeo(16, R * 0.86, R * 0.83, R * 0.79, -hL * 0.84, -hL * 0.98, -hL * 1.16)),
+                engChevronMat
+              ));
+              revGroup.add(new THREE.Mesh(
+                getCachedGeo(`chvi_v56_${typeKey}`, () => buildChevronSkirtGeo(12, R * 0.645, R * 0.575, R * 0.515, -hL * 1.08, -hL * 1.24, -hL * 1.40)),
+                coreChevronMat
+              ));
             }
             eng.add(revGroup);
 
-            eng.add(new THREE.Mesh(getCachedGeo(`exh_v54_${typeKey}`, () => buildRevolvedGeo([[R * 0.54, -hL * 1.32], [R * 0.65, -hL * 1.06], [R * 0.67, -hL * 0.88]], 18, 0)), mats.exhaust));
-            eng.add(new THREE.Mesh(getCachedGeo(`hcr_v54_${typeKey}`, () => buildRevolvedGeo([[0.03, -hL * 1.62], [R * 0.28, -hL * 1.38], [R * 0.44, -hL * 1.12]], 14, 0)), mats.heatCore));
+            const isLongCore = typeKey === 'B763' || typeKey === 'B76F' || typeKey === 'A333' || typeKey === 'B77W' || typeKey === 'B77F';
+            const coreEnd = isLongCore ? -hL * 1.46 : -hL * 1.32;
+            const plugEnd = isLongCore ? -hL * 1.82 : -hL * 1.62;
+            eng.add(new THREE.Mesh(getCachedGeo(`exh_v55_${typeKey}`, () => buildRevolvedGeo([[R * 0.52, coreEnd], [R * 0.65, -hL * 1.06], [R * 0.67, -hL * 0.88]], 18, 0)), mats.exhaust));
+            eng.add(new THREE.Mesh(getCachedGeo(`hcr_v55_${typeKey}`, () => buildRevolvedGeo([[0.03, plugEnd], [R * 0.28, plugEnd + hL * 0.24], [R * 0.44, -hL * 1.12]], 14, 0)), mats.heatCore));
 
             fanGroup = new THREE.Group();
             fanGroup.position.x = hL * 0.48;
@@ -1155,14 +1254,24 @@ window.VVTS = window.VVTS || {};
             eng.add(fanGroup);
           }
 
-          // Pylon strictly behind wing LE & strictly below upper wing surface!
+          // Tapered extruded aerodynamic pylon strictly behind wing LE & below upper wing surface!
           const pylonTopY = w.y - w.chord * w.thick * 0.28;
           const pylonBotY = engY + R * 0.64;
           const pylonH = Math.max(0.16, pylonTopY - pylonBotY);
           const pylonFrontWorldX = w.xLE - 0.12;
           const pylonLen = Math.max(0.9, Math.min(eL * 0.52, w.chord * 0.44));
           const pylonCenterLocalX = (pylonFrontWorldX - pylonLen * 0.5) - engX;
-          const pylon = new THREE.Mesh(getCachedGeo(`pyl_v54_${typeKey}_${engIdx}`, () => new THREE.BoxGeometry(pylonLen, pylonH, R * 0.26)), mats.fairing);
+          const pylon = new THREE.Mesh(getCachedGeo(`pyl_v55_${typeKey}_${engIdx}_L${lodTier}`, () => {
+            const pShape = new THREE.Shape();
+            pShape.moveTo(-pylonLen * 0.5, -pylonH * 0.5);
+            pShape.lineTo(pylonLen * 0.44, -pylonH * 0.5);
+            pShape.lineTo(pylonLen * 0.5, pylonH * 0.5);
+            pShape.lineTo(-pylonLen * 0.42, pylonH * 0.5);
+            pShape.closePath();
+            const g = new THREE.ExtrudeGeometry(pShape, { depth: R * 0.20, bevelEnabled: isHighRes, bevelThickness: R * 0.04, bevelSize: 0.04, bevelSegments: 2 });
+            g.translate(0, 0, -R * 0.10);
+            return g;
+          }), mats.fairing);
           pylon.position.set(pylonCenterLocalX, R * 0.64 + pylonH * 0.5, 0);
           pylon.castShadow = !isLow;
           eng.add(pylon);
@@ -1211,6 +1320,15 @@ window.VVTS = window.VVTS || {};
       const taxiBulb = new THREE.Mesh(getCachedGeo(`txb_${typeKey}`, () => new THREE.SphereGeometry(strutR * 0.45, 6, 6)), mats.taxiBulb);
       taxiBulb.position.set(strutR * 1.25, ngAxleY * 0.45, 0);
       noseSteerGroup.add(ngOuter, ngPiston, ngBrace, ngAxle, ntL, ntR, taxiBulb);
+      if (isHighRes) {
+        // Nose scissor torque link (Sketchfab mechanical detail)
+        const scGeo = getCachedGeo(`nsc_${typeKey}`, () => new THREE.BoxGeometry(strutR * 2.2, strutR * 0.45, strutR * 0.42));
+        const ngSc1 = new THREE.Mesh(scGeo, mats.strutWhite);
+        ngSc1.position.set(-strutR * 1.15, ngAxleY * 0.62, 0); ngSc1.rotation.z = 0.55;
+        const ngSc2 = new THREE.Mesh(scGeo, mats.strutWhite);
+        ngSc2.position.set(-strutR * 1.15, ngAxleY * 0.78, 0); ngSc2.rotation.z = -0.55;
+        noseSteerGroup.add(ngSc1, ngSc2);
+      }
       noseRetractPivot.add(noseSteerGroup);
       gearGroup.add(noseRetractPivot);
 
@@ -1218,7 +1336,7 @@ window.VVTS = window.VVTS || {};
       [-1, 1].forEach(s => {
         const dp = new THREE.Group();
         dp.position.set(spec.noseGearX, ngTopY, s * spec.noseTireR * 1.35);
-        const door = new THREE.Mesh(getCachedGeo(`ngd_${typeKey}`, () => new THREE.BoxGeometry(spec.noseTireR * 5.5, 0.06, spec.noseTireR * 1.3)), fuseMat);
+        const door = new THREE.Mesh(getCachedGeo(`ngd_${typeKey}`, () => new THREE.BoxGeometry(spec.noseTireR * 5.5, 0.06, spec.noseTireR * 1.3)), bellyDoorMat);
         door.position.y = -spec.noseTireR * 0.62;
         door.rotation.x = s * 1.48;
         dp.add(door); gearGroup.add(dp);
@@ -1237,10 +1355,22 @@ window.VVTS = window.VVTS || {};
           spn.scale.set(4.2, 0.92, 1.05);
           spn.position.set(mx, fuseY - spec.heightM * 0.28, side * (spec.widthM * 0.46));
           gearGroup.add(spn);
+        } else if (typeKey === 'B738') {
+          // Signature B737-800 doorless circular belly wheel wells
+          const cWell = new THREE.Mesh(getCachedGeo(`cw_b738`, () => new THREE.CylinderGeometry(spec.tireR * 1.38, spec.tireR * 1.38, 0.22, 18)), mats.wheelBay);
+          cWell.position.set(mx, fuseY - spec.heightM * 0.44, side * (mz * 0.42));
+          gearGroup.add(cWell);
         } else {
-          const mw = new THREE.Mesh(getCachedGeo(`mgw_${typeKey}`, () => new THREE.BoxGeometry(spec.tireR * 5.2, 0.16, spec.tireR * 3.2)), mats.wheelBay);
-          mw.position.set(mx, topY, side * mz);
+          const mw = new THREE.Mesh(getCachedGeo(`mgw_v56_${typeKey}`, () => new THREE.BoxGeometry(spec.tireR * 3.8, 0.10, spec.tireR * 2.4)), mats.wheelBay);
+          mw.position.set(mx, topY + 0.06, side * mz);
           gearGroup.add(mw);
+          if (isHighRes) {
+            // Open inboard main gear bay door (solid belly paint — zero window/stripe artifacts)
+            const mDoor = new THREE.Mesh(getCachedGeo(`mgd_v55_${typeKey}`, () => new THREE.BoxGeometry(spec.tireR * 3.8, spec.tireR * 1.55, 0.08)), bellyDoorMat);
+            mDoor.position.set(mx, fuseY - spec.heightM * 0.46 - spec.tireR * 0.55, side * (spec.widthM * 0.26));
+            mDoor.rotation.x = side * 0.12;
+            gearGroup.add(mDoor);
+          }
         }
 
         const mrp = new THREE.Group();
@@ -1256,6 +1386,15 @@ window.VVTS = window.VVTS || {};
         brace.position.set(0, axleY * 0.34, -side * Math.min(1.4, mz * 0.28));
         brace.rotation.x = side * 0.78;
         mrp.add(strut, piston, brace);
+        if (isHighRes) {
+          // Main scissor torque link
+          const mscGeo = getCachedGeo(`msc_${typeKey}`, () => new THREE.BoxGeometry(mStrutR * 2.1, mStrutR * 0.45, mStrutR * 0.45));
+          const mSc1 = new THREE.Mesh(mscGeo, mats.strutWhite);
+          mSc1.position.set(-mStrutR * 1.25, axleY * 0.58, 0); mSc1.rotation.z = 0.52;
+          const mSc2 = new THREE.Mesh(mscGeo, mats.strutWhite);
+          mSc2.position.set(-mStrutR * 1.25, axleY * 0.74, 0); mSc2.rotation.z = -0.52;
+          mrp.add(mSc1, mSc2);
+        }
 
         const bogiePivot = new THREE.Group();
         bogiePivot.position.y = axleY;
@@ -1312,7 +1451,7 @@ window.VVTS = window.VVTS || {};
     const fuseTex = getFuselagePbrTextures(typeKey, spec, liv, renderer);
     const tailTex = getTailPbrTexture(liv, renderer);
 
-    const fuseMat = getCachedMat(`fmat_v54_${typeKey}_${liv.name}_${liv.body}`, () => {
+    const fuseMat = getCachedMat(`fmat_v55_${typeKey}_${liv.name}_${liv.body}`, () => {
       const m = new THREE.MeshPhysicalMaterial({
         map: fuseTex.map, bumpMap: fuseTex.bumpMap, bumpScale: 0.035,
         roughnessMap: fuseTex.roughnessMap,
@@ -1325,7 +1464,7 @@ window.VVTS = window.VVTS || {};
       return m;
     });
 
-    const tailMat = getCachedMat(`tmat_v54_${liv.name}_${liv.tail}_${liv.logo}`, () => {
+    const tailMat = getCachedMat(`tmat_v55_${liv.name}_${liv.tail}_${liv.logo}`, () => {
       const m = new THREE.MeshPhysicalMaterial({
         map: tailTex, emissiveMap: tailTex, emissive: new THREE.Color(0xffffff),
         emissiveIntensity: currentTod === 'night' ? 0.30 : (currentTod === 'sunset' ? 0.14 : 0.0),
@@ -1339,6 +1478,21 @@ window.VVTS = window.VVTS || {};
       new THREE.MeshPhysicalMaterial({
         color: new THREE.Color(liv.eng || liv.tail || '#334155'),
         roughness: 0.24, metalness: 0.10, clearcoat: 0.78, clearcoatRoughness: 0.14
+      })
+    );
+    const engChevronMat = getCachedMat(`ecmat_v56_${liv.eng || liv.tail}`, () =>
+      new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(liv.eng || liv.tail || '#334155'),
+        roughness: 0.24, metalness: 0.10, clearcoat: 0.78, clearcoatRoughness: 0.14, side: THREE.DoubleSide
+      })
+    );
+    const coreChevronMat = getCachedMat('ccmat_v56', () =>
+      new THREE.MeshStandardMaterial({ color: 0x4b5362, metalness: 0.88, roughness: 0.32, side: THREE.DoubleSide })
+    );
+    const bellyDoorMat = getCachedMat(`bdmat_v56_${liv.belly || liv.body}`, () =>
+      new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(liv.belly || liv.body || '#dce3ea'),
+        roughness: 0.32, metalness: 0.08, clearcoat: 0.65, clearcoatRoughness: 0.18
       })
     );
 
@@ -1359,9 +1513,9 @@ window.VVTS = window.VVTS || {};
     pitchPivot.add(airframeOffset);
 
     const lod = new THREE.LOD();
-    const lod0 = buildTierRig(typeKey, spec, fuseY, wingData, mats, fuseMat, tailMat, engPaintMat, 0);
-    const lod1 = buildTierRig(typeKey, spec, fuseY, wingData, mats, fuseMat, tailMat, engPaintMat, 1);
-    const lod2 = buildTierRig(typeKey, spec, fuseY, wingData, mats, fuseMat, tailMat, engPaintMat, 2);
+    const lod0 = buildTierRig(typeKey, spec, fuseY, wingData, mats, fuseMat, tailMat, engPaintMat, engChevronMat, coreChevronMat, bellyDoorMat, 0);
+    const lod1 = buildTierRig(typeKey, spec, fuseY, wingData, mats, fuseMat, tailMat, engPaintMat, engChevronMat, coreChevronMat, bellyDoorMat, 1);
+    const lod2 = buildTierRig(typeKey, spec, fuseY, wingData, mats, fuseMat, tailMat, engPaintMat, engChevronMat, coreChevronMat, bellyDoorMat, 2);
     lod.addLevel(lod0.tier, 0);
     lod.addLevel(lod1.tier, 180);
     lod.addLevel(lod2.tier, 900);
@@ -1410,19 +1564,13 @@ window.VVTS = window.VVTS || {};
     lightsGroup.add(landingCones);
     airframeOffset.add(lightsGroup);
 
-    const anim = { gearDeploy: 1.0, flapDeploy: 0.0, spoilerDeploy: 0.0, reverserDeploy: 0.0, noseSteer: 0.0 };
+    const anim = {
+      gearDeploy: 1.0, flapDeploy: 0.0, spoilerDeploy: 0.0,
+      reverserDeploy: 0.0, noseSteer: 0.0, bogieTilt: 0.0, brakeHeat: 0.0
+    };
     const rigs = [lod0, lod1];
 
-    function updateLod(camera, forceLod0) {
-      if (forceLod0) {
-        lod0.tier.visible = true; lod1.tier.visible = false; lod2.tier.visible = false;
-        return 0;
-      }
-      if (camera && lod.update) lod.update(camera);
-      return lod.getCurrentLevel ? lod.getCurrentLevel() : 0;
-    }
-
-    return {
+    const entryRef = {
       group: root,
       pitchPivot,
       airframeOffset,
@@ -1444,73 +1592,210 @@ window.VVTS = window.VVTS || {};
       taxiCone,
       rigs,
       fans: lod0.engineRigs.map(e => e.fanGroup).filter(Boolean),
+      glbInstance: null,
+      glbHolder: null,
+      _prevSpeedKt: 0,
       phaseOffset: Math.floor(Math.random() * 1100),
       smoothPitch: 0,
       smoothRoll: 0,
       smoothYaw: 0,
       updateLod
     };
+
+    function updateLod(camera, forceLod0) {
+      if (entryRef.glbHolder) {
+        if (forceLod0) {
+          entryRef.glbHolder.visible = true;
+          lod2.tier.visible = false;
+          if (entryRef.glbInstance && entryRef.glbInstance.detailGroup) {
+            entryRef.glbInstance.detailGroup.visible = true;
+          }
+          return 0;
+        }
+        if (camera && lod.update) lod.update(camera);
+        if (entryRef.glbInstance && entryRef.glbInstance.detailGroup && camera) {
+          root.getWorldPosition(_tmpWorldPos);
+          entryRef.glbInstance.detailGroup.visible = camera.position.distanceTo(_tmpWorldPos) < 240;
+        }
+        return lod.getCurrentLevel ? lod.getCurrentLevel() : 0;
+      }
+      if (forceLod0) {
+        lod0.tier.visible = true; lod1.tier.visible = false; lod2.tier.visible = false;
+        return 0;
+      }
+      if (camera && lod.update) lod.update(camera);
+      return lod.getCurrentLevel ? lod.getCurrentLevel() : 0;
+    }
+
+    // Upgrade synchronously-created placeholder to real Flightradar24 glTF 2.0 + 69-airline livery!
+    if (window.VVTS.GLB_ENGINE && window.VVTS.GLB_ENGINE.instantiateFlightGlb && window.THREE && window.THREE.GLTFLoader) {
+      window.VVTS.GLB_ENGINE.instantiateFlightGlb(typeKey, spec, liv, mats, renderer)
+        .then(glbInstance => {
+          const glbHolder = new THREE.Group();
+          glbHolder.name = `glbHolder_${typeKey}`;
+          glbHolder.add(glbInstance.extRoot);
+          // Swap LOD 0..900m to real FR24 GLB, keep fast distant silhouette for > 900m
+          lod.remove(lod0.tier);
+          lod.remove(lod1.tier);
+          lod.remove(lod2.tier);
+          lod.levels.length = 0;
+          lod.addLevel(glbHolder, 0);
+          lod.addLevel(lod2.tier, 900);
+          entryRef.glbInstance = glbInstance;
+          entryRef.glbHolder = glbHolder;
+          entryRef.gear = glbInstance.gearRig.group;
+          entryRef.fans = glbInstance.fanPivots.map(fp => fp.pivot);
+        })
+        .catch(err => {
+          if (window.console && console.warn) {
+            console.warn(`[VVTS GLB fallback -> procedural] ${typeKey} ${callsign}:`, err && err.message);
+          }
+        });
+    }
+
+    return entryRef;
   }
 
   // =========================================================================
   // MECHANICAL ANIMATION DRIVER (called every frame by renderer-3d.js)
+  // Full 7-situation real airport state machine: Flaps, Spoilers, Reversers,
+  // Carbon Disc Brakes & Thermal Glow, Nose Steering, Bogie Tilt, Gear & Fans!
   // =========================================================================
   function updateAircraftAnimation(entry, flight, dt, nowMs, timeOfDay, yawRate) {
     if (!entry || !entry.anim || !entry.spec) return;
     const spec = entry.spec;
     const a = entry.anim;
-    const step = dt || 0.016;
+    const step = Math.min(0.08, Math.max(0.001, dt || 0.016));
     const k = Math.min(1, Math.max(0.05, step * 4.5));
     const st = flight.state || 'PARKED';
     const altFt = flight.altFt || 0;
     const spd = flight.speedKt || 0;
+    const prevSpd = entry._prevSpeedKt !== undefined ? entry._prevSpeedKt : spd;
+    const decelKtPerSec = (prevSpd - spd) / step;
+    entry._prevSpeedKt = spd;
 
-    const targetGear = (st === 'AIRBORNE' || st === 'GOAROUND') && altFt > 100 ? 0.0 : 1.0;
-    const targetFlap = (st === 'APPROACH' || st === 'LANDING_ROLL') ? 1.0
-                     : (st === 'TAXI_OUT' || st === 'HOLD_RWY' || st === 'LINEUP' || st === 'TAKEOFF' ? 0.42 : 0.0);
-    const targetSpoiler = (st === 'LANDING_ROLL') ? 1.0 : 0.0;
-    const targetReverser = (st === 'LANDING_ROLL' && spd > 55) ? 1.0 : 0.0;
+    // 1. Gear retract/extend + airborne bogie tilt + taxi nose-wheel steering
+    const targetGear = (st === 'AIRBORNE' || st === 'GOAROUND') && altFt > 90 ? 0.0 : 1.0;
+    const maxTiltRad = ((spec.bogieTiltDeg || 0) * Math.PI) / 180;
+    const targetBogieTilt = (altFt > 5 && a.gearDeploy > 0.2 && spec.bogie !== 'twin') ? maxTiltRad : 0.0;
     const isGroundMoving = (st === 'TAXI_OUT' || st === 'TAXI_IN' || st === 'LINEUP' || st === 'CROSSING' || st === 'PUSHBACK');
     const targetSteer = isGroundMoving ? Math.max(-0.62, Math.min(0.62, (yawRate || 0) * 1.35)) : 0.0;
 
+    // 2. Real 7-situation Flaps / Ground Spoilers / Thrust Reversers / Carbon Brakes
+    let targetFlap = 0.0;
+    let targetSpoiler = 0.0;
+    let targetReverser = 0.0;
+    let revThrust = false;
+    let targetBrakeHeat = 0.0;
+    let heatRate = 0.08;
+
+    if (st === 'LANDING_ROLL') {
+      // Touchdown rollout: FULL landing flaps, Ground Spoilers POP UP, Rev OPEN, Autobrake glowing HOT!
+      targetFlap = 1.0;
+      targetSpoiler = spd > 32 ? 1.0 : 0.0;
+      targetReverser = spd > 58 ? 1.0 : 0.0;
+      revThrust = spd > 58;
+      targetBrakeHeat = spd > 38 ? 0.96 : 0.65;
+      heatRate = spd > 38 ? 0.55 : 0.06;
+    } else if (st === 'APPROACH') {
+      // Final approach: landing flaps FULL (37°); slight flight spoiler speedbrake if fast above 152 kt
+      targetFlap = 1.0;
+      targetSpoiler = spd > 152 ? 0.20 : 0.0;
+      targetBrakeHeat = 0.0;
+      heatRate = 0.25;
+    } else if (st === 'TAXI_OUT' || st === 'LINEUP' || st === 'TAKEOFF' || st === 'HOLD_RWY') {
+      // Departure config: takeoff flaps ~15° (0.42), spoilers stowed, mild taxi braking warmth
+      targetFlap = 0.42;
+      targetSpoiler = 0.0;
+      targetBrakeHeat = (st === 'HOLD_RWY' || decelKtPerSec > 3.5) ? 0.14 : 0.04;
+      heatRate = 0.12;
+    } else if (st === 'TAXI_IN') {
+      // Vacating runway: spoilers stowed, reversers closed, flaps retracting, carbon brakes cool slowly (~30s)
+      targetFlap = 0.0;
+      targetSpoiler = 0.0;
+      targetBrakeHeat = decelKtPerSec > 3.5 ? Math.max(a.brakeHeat, 0.28) : 0.0;
+      heatRate = 0.038;
+    } else if (st === 'AIRBORNE' || st === 'GOAROUND') {
+      // Climbout / missed approach: retract flaps cleanly above 350 ft; brakes cool fast in airflow
+      targetFlap = altFt < 350 ? 0.42 : 0.0;
+      targetSpoiler = 0.0;
+      targetBrakeHeat = 0.0;
+      heatRate = 0.30;
+    } else {
+      // PARKED / CLR_WAIT / ARRIVED / PUSHBACK / PUSHED / HOLD_CROSS
+      targetFlap = 0.0;
+      targetSpoiler = 0.0;
+      targetBrakeHeat = 0.0;
+      heatRate = 0.05;
+    }
+
     a.gearDeploy += (targetGear - a.gearDeploy) * Math.min(1, step * 2.4);
-    a.flapDeploy += (targetFlap - a.flapDeploy) * k * 0.6;
-    a.spoilerDeploy += (targetSpoiler - a.spoilerDeploy) * k * 1.4;
-    a.reverserDeploy += (targetReverser - a.reverserDeploy) * k * 1.6;
+    a.flapDeploy += (targetFlap - a.flapDeploy) * k * 0.65;
+    a.spoilerDeploy += (targetSpoiler - a.spoilerDeploy) * k * 1.65;
+    a.reverserDeploy += (targetReverser - a.reverserDeploy) * k * 1.55;
     a.noseSteer += (targetSteer - a.noseSteer) * k * 1.6;
+    a.bogieTilt = (a.bogieTilt || 0) + (targetBogieTilt - (a.bogieTilt || 0)) * k * 1.2;
+    a.brakeHeat = (a.brakeHeat || 0) + (targetBrakeHeat - (a.brakeHeat || 0)) * Math.min(1, step * heatRate);
+
+    const onGround = altFt < 5 && a.gearDeploy > 0.7;
+    const wheelSpin = onGround ? ((spd * 0.514 * 0.55) / Math.max(0.35, spec.tireR)) * step : 0.0;
 
     const fanOmega = (st === 'CLR_WAIT' || st === 'PARKED' || st === 'ARRIVED') ? 0.0
-                   : (st === 'PUSHBACK' || st === 'PUSHED' ? 2.4
+                   : (st === 'PUSHBACK' || st === 'PUSHED' ? 2.6
                    : (st === 'TAXI_OUT' || st === 'TAXI_IN' || st === 'HOLD_RWY' || st === 'HOLD_CROSS' ? 6.5
-                   : (st === 'TAKEOFF' || st === 'APPROACH' || st === 'GOAROUND' || st === 'AIRBORNE' ? (spec.prop ? 22 : 18) : 4.5)));
+                   : (st === 'LANDING_ROLL' && revThrust ? (spec.prop ? 20 : 17)
+                   : (st === 'TAKEOFF' || st === 'APPROACH' || st === 'GOAROUND' || st === 'AIRBORNE' ? (spec.prop ? 24 : 18) : 4.5))));
 
-    const doorOpen = Math.sin(a.gearDeploy * Math.PI);
-    const gearAngle = (1.0 - a.gearDeploy) * 1.52;
-    const revSlide = -a.reverserDeploy * spec.engL * 0.10;
-
-    entry.rigs.forEach(rig => {
-      if (rig.gearRig) {
-        rig.gearRig.gearGroup.visible = a.gearDeploy > 0.04;
-        rig.gearRig.noseRetractPivot.rotation.z = -gearAngle;
-        rig.gearRig.noseSteerGroup.rotation.y = a.noseSteer;
-        rig.gearRig.noseDoors.forEach(d => { d.pivot.rotation.x = d.side * (0.2 + doorOpen * 1.15); });
-        rig.gearRig.mainRetracts.forEach(mr => { mr.pivot.rotation.x = mr.side * gearAngle; });
+    // Drive real FR24 GLB instance (native internal fans + raycast gear/brakes/flaps/spoilers/reversers)
+    if (entry.glbInstance && window.VVTS.GLB_ENGINE && window.VVTS.GLB_ENGINE.updateAeroAndGearState) {
+      window.VVTS.GLB_ENGINE.updateAeroAndGearState(entry.glbInstance.gearRig, entry.glbInstance.aeroRig, {
+        gearDeploy: a.gearDeploy,
+        noseSteer: a.noseSteer,
+        bogieTilt: a.bogieTilt,
+        flapDeploy: a.flapDeploy,
+        spoilerDeploy: a.spoilerDeploy,
+        revDeploy: a.reverserDeploy,
+        revThrust,
+        brakeHeat: a.brakeHeat,
+        wheelSpin,
+        liftY: 0
+      });
+      if (fanOmega > 0 && entry.glbInstance.fanPivots.length) {
+        entry.glbInstance.fanPivots.forEach(fp => {
+          fp.pivot.rotation.x += fanOmega * step * (fp.side > 0 ? 1 : -1);
+        });
       }
-      // Nested sweepGroup -> hingeGroup: 100% hidden when retracted, crisp hinge when deployed!
-      rig.flaps.forEach(f => {
-        f.sweepGroup.visible = a.flapDeploy > 0.02;
-        f.hingeGroup.position.set(-a.flapDeploy * f.fChord * 0.42, -a.flapDeploy * f.fChord * 0.16, 0);
-        f.hingeGroup.rotation.z = a.flapDeploy * 0.50;
+    } else {
+      // Procedural placeholder rig fallback while GLB loads
+      const doorOpen = Math.sin(a.gearDeploy * Math.PI);
+      const gearAngle = (1.0 - a.gearDeploy) * 1.52;
+      const revSlide = -a.reverserDeploy * spec.engL * 0.10;
+      entry.rigs.forEach(rig => {
+        if (rig.gearRig) {
+          rig.gearRig.gearGroup.visible = a.gearDeploy > 0.04;
+          rig.gearRig.noseRetractPivot.rotation.z = -gearAngle;
+          rig.gearRig.noseSteerGroup.rotation.y = a.noseSteer;
+          rig.gearRig.noseDoors.forEach(d => { d.pivot.rotation.x = d.side * (0.2 + doorOpen * 1.15); });
+          rig.gearRig.mainRetracts.forEach(mr => { mr.pivot.rotation.x = mr.side * gearAngle; });
+          if (rig.gearRig.bogies) {
+            rig.gearRig.bogies.forEach(bg => { bg.rotation.z = a.bogieTilt; });
+          }
+        }
+        rig.flaps.forEach(f => {
+          f.sweepGroup.visible = a.flapDeploy > 0.02;
+          f.hingeGroup.position.set(-a.flapDeploy * f.fChord * 0.42, -a.flapDeploy * f.fChord * 0.16, 0);
+          f.hingeGroup.rotation.z = a.flapDeploy * 0.50;
+        });
+        rig.spoilers.forEach(s => {
+          s.sweepGroup.visible = a.spoilerDeploy > 0.02;
+          s.hingeGroup.rotation.z = -a.spoilerDeploy * 0.78;
+        });
+        rig.engineRigs.forEach((er, idx) => {
+          if (er.fanGroup && fanOmega > 0) er.fanGroup.rotation.x += fanOmega * step * (idx % 2 === 0 ? 1 : -1);
+          if (er.reverserCowl) er.reverserCowl.position.x = revSlide;
+        });
       });
-      rig.spoilers.forEach(s => {
-        s.sweepGroup.visible = a.spoilerDeploy > 0.02;
-        s.hingeGroup.rotation.z = -a.spoilerDeploy * 0.78;
-      });
-      rig.engineRigs.forEach((er, idx) => {
-        if (er.fanGroup && fanOmega > 0) er.fanGroup.rotation.x += fanOmega * step * (idx % 2 === 0 ? 1 : -1);
-        if (er.reverserCowl) er.reverserCowl.position.x = revSlide;
-      });
-    });
+    }
 
     // Exterior lighting
     const phase = entry.phaseOffset || 0;
