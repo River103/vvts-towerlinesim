@@ -269,12 +269,31 @@ window.VVTS = window.VVTS || {};
         : acList;
       ac = weightedList[Math.floor(Math.random() * weightedList.length)];
     }
+
     if (opts.onlyCargoOrHeavy && !isCodeCOnly && getWtcForAc(ac) === 'M') {
       const heavyInFleet = acList.filter(a => getWtcForAc(a) === 'H');
       ac = heavyInFleet.length
         ? heavyInFleet[Math.floor(Math.random() * heavyInFleet.length)]
         : (term === 'CARGO' ? 'B77F' : ac);
     }
+
+    // Rebalance spawn rates exactly per user request across all 3 modes:
+    //   A320: -10% -> A359 (+6%), B78X (+2%), B789 (+1%), B788 (+1%)
+    //   A321:  -5% -> A359 (+2%), B77W (+3%)
+    const isNightCargo = !!opts.onlyCargoOrHeavy;
+    if (ac === 'A320') {
+      const pRedir320 = isNightCargo ? 0.5144 : (!isCodeCOnly ? 0.7825 : 0);
+      if (Math.random() < pRedir320) {
+        const r = Math.random();
+        ac = r < 0.60 ? 'A359' : (r < 0.80 ? 'B78X' : (r < 0.90 ? 'B789' : 'B788'));
+      }
+    } else if (ac === 'A321') {
+      const pRedir321 = isNightCargo ? 0.2227 : (!isCodeCOnly ? 0.3858 : 0);
+      if (Math.random() < pRedir321) {
+        ac = Math.random() < 0.40 ? 'A359' : 'B77W';
+      }
+    }
+
     const wtc = getWtcForAc(ac);
 
     const domDests = data.DESTINATIONS.filter(d => d.icao.startsWith('VV'));
