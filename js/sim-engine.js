@@ -734,12 +734,22 @@ window.VVTS = window.VVTS || {};
 
       if (f.holdManual) return;
 
-      // --- Inbound Final Approach (3° glideslope over threshold at 50 ft -> flare -> touch down in TDZ/aiming point ~355m!) ---
+      // --- Inbound Final Approach (3° glideslope over threshold at 50 ft AGL -> flare -> real per-type TDZ!) ---
       if (f.state === 'APPROACH') {
         const arrRwy = data.RUNWAYS['07L/25R'];
         const thrX = windDir === '25' ? arrRwy.thrEastX : arrRwy.dthrWestX;
         const dir = windDir === '25' ? -1 : 1;
-        const tdzOffset = 135; // ~355m past threshold: dead center of ICAO Aiming Point blocks & skid marks
+        // Real-world average touchdown distance past threshold (meters, ICAO/Boeing/Airbus/ATR data)
+        const TDZ_METERS = {
+          AT72: 310,
+          A320: 375, A321: 375, B738: 375,
+          B763: 425, B76F: 425, A333: 425, A339: 425,
+          B788: 455, B789: 455, B78X: 455, A359: 455, B77W: 455, B77F: 455,
+          B748: 490, A388: 490
+        };
+        const scaleM = data.AIRPORT.scaleMPerPx || 2.63;
+        const tdzM = TDZ_METERS[f.ac] || (f.wtc === 'H' || f.wtc === 'J' ? 455 : (f.wtc === 'L' ? 310 : 375));
+        const tdzOffset = Math.round(tdzM / scaleM); // AT72=118px, A320/321/B738=143px, A333/B76=162px, B78/A35/B77=173px, B748=186px
         const tdzX = thrX + dir * tdzOffset;
         const curStep = TUT().isActive() ? TUT().getCurrentStep() : null;
         if (currentScenario === 'guided' && curStep && !curStep.completed && curStep.num < 8 && f.cs === 'SIA186' && !f.clearedToLand) {
@@ -761,7 +771,7 @@ window.VVTS = window.VVTS || {};
         if (!pastThr) {
           const distToThr = Math.abs(f.x - thrX);
           const nm = (distToThr / 162).toFixed(1);
-          f.altFt = Math.max(50, Math.round(50 + distToThr * 1.65)); // Cross piano keys at ~50 ft AGL
+          f.altFt = Math.max(50, Math.round(50 + distToThr * 1.55)); // Cross piano keys cleanly at ~50 ft AGL
           f.speedKt = Math.max(134, Math.round(134 + distToThr * 0.02));
           if (!f.clearedToLand) {
             f.phaseText = `Tiếp cận ${act.arr} (${nm} NM final)`;
@@ -775,19 +785,19 @@ window.VVTS = window.VVTS || {};
           f.phaseText = 'TỰ ĐỘNG GO-AROUND (Chưa cấp phép đáp!)';
           triggerRimcas(`${f.cs} chưa được cấp phép hạ cánh trước ngưỡng ${act.arr} — Tự động bay lại vòng 2!`, 12);
         } else if (!pastTdz) {
-          // Smooth flare zone over runway markings (50 ft AGL -> 0 ft kissing the aiming point!)
+          // Smooth flare zone inside runway (50 ft AGL -> 0 ft kissing per-type TDZ!)
           const flareRem = Math.max(0, Math.min(1, Math.abs(tdzX - f.x) / tdzOffset));
           f.altFt = Math.round(50 * flareRem * flareRem);
           f.speedKt = Math.max(132, Math.round(132 + flareRem * 6));
           f.phaseText = `San bằng (Flare) hạ cánh ${act.arr}`;
         } else {
-          // Touch down cleanly inside Touchdown Zone (aiming point blocks & skid marks!)
+          // Touch down cleanly inside Touchdown Zone (aiming point / TDZ markers!)
           f.x = tdzX;
           f.state = 'LANDING_ROLL';
           f.altFt = 0;
           const isHeavy = f.wtc === 'H' || f.wtc === 'J';
           f.speedKt = isHeavy ? 142 : 138;
-          f.phaseText = `Chạm bánh & xả đà trên ${act.arr}`;
+          f.phaseText = `Chạm bánh (${tdzM}m) & xả đà ${act.arr}`;
         }
       }
       // --- Landing Rollout & 2-Phase Realistic Braking by Wake Turbulence Category ---
@@ -798,7 +808,16 @@ window.VVTS = window.VVTS || {};
         const isHeavy = f.wtc === 'H' || f.wtc === 'J';
         const arrRwy = data.RUNWAYS['07L/25R'];
         const thrX = windDir === '25' ? arrRwy.thrEastX : arrRwy.dthrWestX;
-        const tdzX = thrX + dir * 135;
+        const TDZ_METERS_ROLL = {
+          AT72: 310,
+          A320: 375, A321: 375, B738: 375,
+          B763: 425, B76F: 425, A333: 425, A339: 425,
+          B788: 455, B789: 455, B78X: 455, A359: 455, B77W: 455, B77F: 455,
+          B748: 490, A388: 490
+        };
+        const scaleM = data.AIRPORT.scaleMPerPx || 2.63;
+        const tdzM = TDZ_METERS_ROLL[f.ac] || (isHeavy ? 455 : (f.wtc === 'L' ? 310 : 375));
+        const tdzX = thrX + dir * Math.round(tdzM / scaleM);
         const ex = data.EXIT_CONFIG[windDir][isHeavy ? 'heavy' : 'normal'];
         const exitX = ex.exitX;
         const exitLabel = ex.label;

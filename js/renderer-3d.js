@@ -2322,7 +2322,8 @@ window.VVTS = window.VVTS || {};
         aircraftMap.set(f.id, entry);
       }
 
-      const altM = Math.max(0, (f.altFt || 0) * 0.055);
+      // Realistic visual altitude scale (50 ft TCH = ~5.25 world units -> clearly airborne over stopway & piano keys!)
+      const altM = Math.max(0, (f.altFt || 0) * 0.105);
       // Pavement-accurate ground elevation so tires sit flush at local y = 0.000m on runway/twy/apron
       const groundY = altM < 0.1 ? getPavementY(f.x, f.y) : 0;
       entry.group.position.set(f.x, altM + groundY, f.y);
@@ -2430,7 +2431,8 @@ window.VVTS = window.VVTS || {};
     }
 
     flights.forEach(f => {
-      const altM = Math.max(0, (f.altFt || 0) * 0.055);
+      // Realistic visual altitude scale (50 ft TCH = ~5.25 world units -> clearly airborne over stopway & piano keys!)
+      const altM = Math.max(0, (f.altFt || 0) * 0.105);
       const isSel = f.id === selectedId;
       const accent = f.state === 'TAKEOFF' || f.state === 'AIRBORNE' ? '#2dd4bf'
                    : (f.kind === 'ARR' ? '#38bdf8' : '#fbbf24');
@@ -2502,7 +2504,8 @@ window.VVTS = window.VVTS || {};
     const vTmp = new THREE.Vector3();
     const sPts = [];
     flights.forEach(f => {
-      const altM = Math.max(0, (f.altFt || 0) * 0.055);
+      // Realistic visual altitude scale (50 ft TCH = ~5.25 world units -> clearly airborne over stopway & piano keys!)
+      const altM = Math.max(0, (f.altFt || 0) * 0.105);
       vTmp.set(f.x, altM + 6, f.y);
       const dist = camera.position.distanceTo(vTmp);
       vTmp.project(camera);
@@ -2552,7 +2555,8 @@ window.VVTS = window.VVTS || {};
         labelDomMap.set(f.id, item);
       }
 
-      const altM = Math.max(0, (f.altFt || 0) * 0.055);
+      // Realistic visual altitude scale (50 ft TCH = ~5.25 world units -> clearly airborne over stopway & piano keys!)
+      const altM = Math.max(0, (f.altFt || 0) * 0.105);
       v.set(f.x, altM + 6, f.y);
       const dist = camera.position.distanceTo(v);
       v.project(camera);
