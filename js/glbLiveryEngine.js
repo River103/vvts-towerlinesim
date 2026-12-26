@@ -80,6 +80,8 @@ window.VVTS = window.VVTS || {};
   function isHiddenStubGear(obj) {
     const nm = obj.name || '';
     if (STUB_GEAR_NAME_RE.test(nm) && !/door|well|bay/i.test(nm)) return true;
+    // Hide FR24 B788.glb opaque white window-light decal belt covering fuselage paint!
+    if (/^(windows-light|nwlightedfuse)$/i.test(nm)) return true;
     const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
     for (const m of mats) {
       if (!m) continue;
@@ -588,7 +590,34 @@ window.VVTS = window.VVTS || {};
       });
     }
 
-    return { wingStations, nacelleAnchors };
+    // Probe exact outermost wingtip edge for sculpted Airbus Sharklets on A320 / A321
+    let wingTipAnchor = null;
+    if (spec.code === 'A320' || spec.code === 'A321') {
+      for (let z = spec.span * 0.495; z >= spec.span * 0.41; z -= 0.25) {
+        const hits = [];
+        for (let x = xMinScan; x <= xMaxScan; x += 0.22) {
+          downRay.set(new THREE.Vector3(x, 40, z), new THREE.Vector3(0, -1, 0));
+          const hs = downRay.intersectObjects(hitMeshes, false);
+          for (let k = 0; k < hs.length; k++) {
+            const py = hs[k].point.y;
+            if (py >= yLo && py <= yHi) { hits.push({ x, y: py }); break; }
+          }
+        }
+        if (hits.length >= 2) {
+          let xLE = -Infinity, xTE = Infinity, sumY = 0;
+          hits.forEach(h => { if (h.x > xLE) xLE = h.x; if (h.x < xTE) xTE = h.x; sumY += h.y; });
+          const chord = Math.max(1.15, xLE - xTE);
+          wingTipAnchor = { xLE, xTE, chord, y: sumY / hits.length, z };
+          break;
+        }
+      }
+      if (!wingTipAnchor) {
+        const lastWs = wingStations[wingStations.length - 1];
+        wingTipAnchor = { xLE: lastWs.xLE - 0.6, xTE: lastWs.xTE - 0.4, chord: Math.max(1.25, lastWs.chord * 0.72), y: lastWs.yMid + 0.18, z: spec.span * 0.485 };
+      }
+    }
+
+    return { wingStations, nacelleAnchors, wingTipAnchor };
   }
 
   function scanGearBlueprint(prepared, spec) {
@@ -633,8 +662,8 @@ window.VVTS = window.VVTS || {};
     return { noseX, noseHitY, mainStruts };
   }
 
-  function buildAeroRigFromBlueprint(spec, aeroBlueprint, sharedMats, engHex) {
-    const { wingStations, nacelleAnchors } = aeroBlueprint;
+  function buildAeroRigFromBlueprint(spec, aeroBlueprint, sharedMats, engHex, tipHex) {
+    const { wingStations, nacelleAnchors, wingTipAnchor } = aeroBlueprint;
     const maxAniso = (sharedMats.wing && sharedMats.wing.map && sharedMats.wing.map.anisotropy) || 4;
     const aeroGroup = new THREE.Group();
     aeroGroup.name = `aeroRig_${spec.code}`;
@@ -826,6 +855,36 @@ window.VVTS = window.VVTS || {};
         ring.visible = false;
         aeroGroup.add(ring);
         propWashRings.push({ ring, ringMat });
+      });
+    }
+
+    // Sculpted Airbus Sharklets for A320 / A321 (FR24 base GLBs have flat wingtips!)
+    if ((spec.code === 'A320' || spec.code === 'A321') && wingTipAnchor) {
+      const shMat = new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(deepenRedHex(tipHex || engHex || '#334155')).convertSRGBToLinear(),
+        roughness: 0.34, metalness: 0.12, clearcoat: 0.56, clearcoatRoughness: 0.20, side: THREE.DoubleSide
+      });
+      const rC = Math.max(1.35, Math.min(2.05, wingTipAnchor.chord * 0.96));
+      const hS = spec.code === 'A321' ? 2.42 : 2.34;
+      const tC = rC * 0.30;
+      const shShape = new THREE.Shape();
+      // X = chord forward (+X LE, -X TE), Y = vertical height upward
+      shShape.moveTo(0, 0);
+      shShape.quadraticCurveTo(-rC * 0.18, hS * 0.48, -rC * 0.66, hS);
+      shShape.lineTo(-rC * 0.66 - tC, hS * 0.985);
+      shShape.quadraticCurveTo(-rC * 0.88, hS * 0.35, -rC, 0);
+      shShape.closePath();
+      const shGeo = new THREE.ExtrudeGeometry(shShape, {
+        depth: 0.085, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2, curveSegments: 10
+      });
+      shGeo.translate(0, 0, -0.0425);
+      [-1, 1].forEach(side => {
+        const shMesh = new THREE.Mesh(shGeo, shMat);
+        shMesh.name = `sharklet_${side > 0 ? 'R' : 'L'}`;
+        shMesh.position.set(wingTipAnchor.xLE, wingTipAnchor.y - 0.06, side * (wingTipAnchor.z - 0.08));
+        shMesh.rotation.x = side * 0.19; // authentic slight outward cant (~11°)
+        shMesh.castShadow = true; shMesh.receiveShadow = true;
+        aeroGroup.add(shMesh);
       });
     }
 
@@ -1365,7 +1424,7 @@ window.VVTS = window.VVTS || {};
       function drawCentered(cx, cy, fn) { ctx.save(); ctx.translate(cx, cy); if (isPort) ctx.scale(-1, 1); fn(); ctx.restore(); }
 
       const lg = lv.logo;
-      if (lg === 'lotus') drawCentered(210, 290, () => drawGoldenLotus(ctx, 0, 0, 118, '#f2c14e'));
+      if (lg === 'lotus') drawCentered(215, 298, () => drawGoldenLotus(ctx, 0, 0, 108, '#f2c14e'));
       else if (lg === 'sunphuquoc') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, S, S); drawCentered(210, 290, () => drawSunPhuQuocEmblem(ctx, 0, 0, 122)); }
       else if (lg === 'vietjet') {
         ctx.fillStyle = '#b8141c'; ctx.fillRect(0, 0, S, S); ctx.fillStyle = '#ffcd00';
@@ -1601,7 +1660,7 @@ window.VVTS = window.VVTS || {};
       mats.set(uuid, mat);
     });
 
-    const pack = { fuseTex, fuseEmTex, tailTex, mats, engHex };
+    const pack = { fuseTex, fuseEmTex, tailTex, mats, engHex, tipHex };
     liveryPackCache.set(cacheKey, pack);
     return pack;
   }
@@ -1665,7 +1724,7 @@ window.VVTS = window.VVTS || {};
         }
       });
 
-      const aeroRig = buildAeroRigFromBlueprint(template.spec, template.aeroBlueprint, sharedMats, pack.engHex);
+      const aeroRig = buildAeroRigFromBlueprint(template.spec, template.aeroBlueprint, sharedMats, pack.engHex, pack.tipHex);
       const gearRig = buildGearRigFromBlueprint(template.spec, template.gearBlueprint, sharedMats, livery.belly || livery.body);
       extRoot.add(aeroRig.aeroGroup);
       extRoot.add(gearRig.group);

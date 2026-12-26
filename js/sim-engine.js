@@ -258,7 +258,17 @@ window.VVTS = window.VVTS || {};
       const narrow = acList.filter(a => getWtcForAc(a) !== 'H' && getWtcForAc(a) !== 'J');
       if (narrow.length) acList = narrow;
     }
-    let ac = acList[Math.floor(Math.random() * acList.length)];
+    let ac;
+    const activeA359Count = flights.filter(fl => fl.ac === 'A359').length;
+    if (!isCodeCOnly && acList.includes('A359') && (activeA359Count === 0 && flights.length >= 3)) {
+      // Ensure iconic VVTS A350-900 appears regularly when widebody operators spawn
+      ac = 'A359';
+    } else {
+      const weightedList = (!isCodeCOnly && acList.includes('A359'))
+        ? acList.concat(['A359', 'A359']) // Realistic SGN widebody frequency boost for A359
+        : acList;
+      ac = weightedList[Math.floor(Math.random() * weightedList.length)];
+    }
     if (opts.onlyCargoOrHeavy && !isCodeCOnly && getWtcForAc(ac) === 'M') {
       const heavyInFleet = acList.filter(a => getWtcForAc(a) === 'H');
       ac = heavyInFleet.length
