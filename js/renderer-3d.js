@@ -2216,7 +2216,7 @@ window.VVTS = window.VVTS || {};
       orbit.theta += (orbit.targetTheta - orbit.theta) * 0.16;
       orbit.phi += (orbit.targetPhi - orbit.phi) * 0.16;
       orbit.radius += (orbit.targetRadius - orbit.radius) * 0.16;
-      const altM = Math.max(0, (inspectFlight.altFt || 0) * 0.055);
+      const altM = Math.max(0, (inspectFlight.altFt || 0) * 0.105);
       const gY = altM < 0.1 ? getPavementY(inspectFlight.x, inspectFlight.y) : 0;
       const tx = inspectFlight.x;
       const ty = altM + gY + ((sfEntry && sfEntry.fuseCenterYW) || 3.2);
@@ -2244,8 +2244,8 @@ window.VVTS = window.VVTS || {};
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
           cam.targetYaw += diff * 0.14;
-          const altM = (sf.altFt || 0) * 0.055;
-          cam.targetPitch = Math.max(-0.44, Math.min(0.18, Math.atan2(altM - TOWER_POS.y, Math.max(50, horiz))));
+          const altM = (sf.altFt || 0) * 0.105;
+          cam.targetPitch = Math.max(-0.44, Math.min(0.38, Math.atan2(altM - TOWER_POS.y, Math.max(50, horiz))));
         }
       }
 
